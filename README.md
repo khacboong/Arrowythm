@@ -17,13 +17,13 @@ python3 strontythm.py
 | Yellow | Swings a quarter turn clockwise when close, so face the next side round |
 | Blue | Turn your back: shield faces the opposite way |
 | Curved | Lands on a straight side or a corner, so watch the bend. Hold two keys for a corner. Corners block no other arrow |
-| Green (rare) | Keep the shield there until the tail ends |
+| Green | Keep the shield there until the tail ends |
 | Gold (rare) | Fast. Block it to heal; missing it does no harm |
 | Black (rare) | Stops, waits, then rushes in |
 | Spiral (rare) | Circles you before it strikes |
 | Rainbow (rare) | Follow the rule of its last colour |
 
-20 levels, each with its own foe and a full song. Levels 10 and 20 are bosses: the song plays twice, harder the second time.
+50 levels in five chapters, each with its own foe and a full song. Every tenth level is a boss: the song repeats, harder each time. Level 50 has three rounds and an ending.
 
 Modes (title screen, or Tab on the level screen): **Normal**, **Mirror** (left and right swapped) and **Duet** (two players: WASD against arrow keys. Last flame standing wins, then most HP, then score).
 
@@ -41,7 +41,18 @@ Scores, settings and your last level save automatically:
 
 ### Music
 
-No commercial songs are included. The game looks for your own copies in this folder, the folder above it, `~/Downloads` and `~/Music`: a file with "hopes" and "dreams" in its name for levels 11-20, and one with "death" and "glamo" for levels 1-10. Without them it plays a built-in original tune.
+No commercial songs are included. The game looks for your own copies in this folder, the folder above it, `~/Downloads` and `~/Music`, by words in the file name:
+
+| Levels | Words |
+| --- | --- |
+| 1-10 | death, glamo |
+| 11-20 | hopes, dreams |
+| 21-30 | true, hero |
+| 31-40 | megalovania |
+| 41-49 | asgore |
+| 50 | finale |
+
+If a song has no beat map yet, the game works out its beat the first time you play it. Missing songs are replaced by original built-in tunes.
 
 ### Admin panel
 
@@ -49,4 +60,4 @@ Type `admin` on the title screen to change your starting HP, up to 999 or infini
 
 ### Tuning
 
-All difficulty numbers come from `difficulty(n)` near the top of `strontythm.py`, which works up to level 100. No two arrows land closer than `MIN_GAP` (0.1 s).
+All difficulty numbers come from `difficulty(n)` near the top of `strontythm.py`, which works up to level 100. No two arrows land closer than `MIN_GAP` (0.2 s). Arrow speed depends on the attack: see `ATTACKS` and the `Attacks` class.
