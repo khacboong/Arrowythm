@@ -34,6 +34,10 @@ Scores, settings and your last level save automatically:
 
 No commercial songs are included. The game looks for your own copies in this folder, the folder above it, `~/Downloads` and `~/Music`: a file with "hopes" and "dreams" in its name for levels 1-4, and one with "death" and "glamo" for levels 5-10. Without them it plays a built-in original tune.
 
+### Admin panel
+
+Type `admin` on the title screen to change your starting HP, up to 999 or infinite. Runs with changed HP do not save best scores.
+
 ### Tuning
 
 All difficulty numbers come from `difficulty(n)` near the top of `strontythm.py`, which works up to level 100. No two arrows land closer than `MIN_GAP` (0.1 s).

@@ -70,6 +70,9 @@ def difficulty(n):
     }
 
 
+BASE_HP = 20
+HP_CHOICES = [20, 30, 50, 100, 200, 500, 999, 0]     # admin panel; 0 means infinite
+
 # Directions are eighths of a turn, clockwise on screen, starting at right.
 RIGHT, DOWN, LEFT, UP = 0, 2, 4, 6
 NAMES = ["LEVEL", "LIGHT BREEZE", "SHIFTING AIR", "BACKDRAFT", "CROSSWIND", "SHOWTIME",
@@ -631,6 +634,7 @@ KEYS = {pygame.K_UP: UP, pygame.K_w: UP, pygame.K_DOWN: DOWN, pygame.K_s: DOWN,
         pygame.K_LEFT: LEFT, pygame.K_a: LEFT, pygame.K_RIGHT: RIGHT, pygame.K_d: RIGHT}
 OK = (pygame.K_z, pygame.K_RETURN, pygame.K_SPACE)
 BACK = (pygame.K_x, pygame.K_ESCAPE)
+CODE_KEYS = {pygame.K_a: "a", pygame.K_d: "d", pygame.K_m: "m", pygame.K_i: "i", pygame.K_n: "n"}
 
 
 class Shield:
@@ -678,13 +682,13 @@ class Game:
         except pygame.error:
             self.scr = pygame.display.set_mode((W, H), flags)
         self.view = pygame.Surface((W, H))
-        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False}
+        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False, "hp": BASE_HP}
         self.best, self.level = {}, 1
         self.load_save()
         ART = Art()
         self.snd = Sound(self.opts)
         self.t, self.shake, self.wipe = 0.0, 0.0, 0.0
-        self.tutorial, self.after = False, None
+        self.tutorial, self.after, self.code = False, None, ""
         self.parts, self.rings, self.pops = [], [], []
         self.leaves = [[random.uniform(0, W), random.uniform(0, 250), random.uniform(20, 60), random.uniform(0, 6)] for _ in range(26)]
         self.go("title")
@@ -700,6 +704,8 @@ class Game:
                 level = max(1, min(MAX_LEVEL, int(data.get("level", 1))))
             except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
                 continue
+            if opts.get("hp") not in HP_CHOICES:
+                opts["hp"] = BASE_HP
             self.opts.update(opts)
             self.best, self.level = best, level
             if path != SAVE:
@@ -721,7 +727,7 @@ class Game:
     def go(self, state):
         self.state, self.sel, self.st, self.typed = state, 0, 0.0, 0
         self.wipe = 1.0
-        if state in ("title", "levels", "help", "options"):
+        if state in ("title", "levels", "help", "options", "admin"):
             self.snd.menu()
         if state == "levels":
             self.sel = self.level - 1
@@ -805,6 +811,13 @@ class Game:
             return True
 
     def key_title(self, k):
+        self.code = (self.code + CODE_KEYS.get(k, " "))[-5:]
+        if self.code == "admin":           # typed on the title screen
+            self.code = ""
+            self.snd.play("heal")
+            self.go("admin")
+            self.sel = HP_CHOICES.index(self.opts["hp"])
+            return
         if self.pick(k, 6):
             if self.sel == 5:
                 pygame.event.post(pygame.event.Event(pygame.QUIT))
@@ -830,6 +843,20 @@ class Game:
         if k in OK or k in BACK:
             self.snd.play("back")
             self.go("title")
+
+    def key_admin(self, k):
+        if self.back(k):
+            return
+        d = KEYS.get(k)
+        if d is not None:
+            self.sel = (self.sel + {LEFT: -1, RIGHT: 1, UP: -4, DOWN: 4}[d]) % len(HP_CHOICES)
+            self.snd.play("move")
+        elif k in OK:
+            self.snd.play("ok")
+            self.go("title")
+            return
+        self.opts["hp"] = HP_CHOICES[self.sel]
+        self.save()
 
     def key_options(self, k):
         if self.back(k):
@@ -944,7 +971,11 @@ class Game:
         self.total, self.live = len(self.arrows), []
         self.queue = list(self.arrows)
         self.shield = Shield()
-        self.hp = self.hp_show = 20
+        hp = BASE_HP if self.tutorial else self.opts["hp"]
+        self.endless = self.tutorial or hp == 0
+        self.admin = not self.tutorial and hp != BASE_HP
+        self.maxhp = hp or BASE_HP
+        self.hp = self.hp_show = self.maxhp
         self.score = self.combo = self.maxcombo = self.perfect = self.good = self.miss = 0
         self.hurt = self.flash = self.beat = 0.0
         self.aim = self.aim_to = 0.0
@@ -1061,8 +1092,8 @@ class Game:
         self.flash = 1.0
         if self.tutorial:
             self.count, self.tip = self.count + 1, "GREAT! RIGHT ON THE BEAT." if sharp else "BLOCKED!"
-        if self.combo % 20 == 0 and self.hp < 20:
-            self.hp = min(20, self.hp + 2)
+        if self.combo % 20 == 0 and self.hp < self.maxhp:
+            self.hp = min(self.maxhp, self.hp + 2)
             self.snd.play("heal")
             self.pop("+2 FLAME", CY + 40, TEAL)
 
@@ -1070,7 +1101,8 @@ class Game:
         a.state = "done"
         self.miss += 1
         self.combo = 0
-        self.hp = max(0, self.hp - self.d["damage"])
+        if not self.endless:
+            self.hp = max(0, self.hp - self.d["damage"])
         self.hurt = 0.35
         self.shake = 4.0 if self.opts["shake"] else 0
         self.snd.play("hurt")
@@ -1093,7 +1125,7 @@ class Game:
         sharp = self.perfect / max(1, self.total)
         self.rank = "S" if acc >= 99.5 and sharp > 0.5 else "A" if acc >= 97 else "B" if acc >= 90 else "C" if acc >= 80 else "D"
         old = self.best.get(str(self.level))
-        self.record = not old or self.score > old[0]
+        self.record = not self.admin and (not old or self.score > old[0])
         if self.record:
             self.best[str(self.level)] = [self.score, self.rank]
         self.save()
@@ -1257,6 +1289,28 @@ class Game:
         for i, ln in enumerate(wrap(msg, 45)):
             text(s, ln, 102, 197 + i * 11)
 
+    def draw_admin(self, s):
+        self.backdrop(s, 3)
+        text(s, "ADMIN PANEL", 240, 22, EMBER, 2, "c")
+        text(s, "STARTING FLAME (HP)", 240, 46, CREAM, 1, "c")
+        for i, hp in enumerate(HP_CHOICES):
+            x, y, on = 68 + (i % 4) * 88, 64 + (i // 4) * 50, i == self.sel
+            panel(s, x, y, 80, 42, AMBER if on else DIM)
+            col = AMBER if on else CREAM
+            if hp:
+                text(s, str(hp), x + 40, y + 14, col, 2, "c")
+            else:
+                text(s, "INFINITE", x + 40, y + 18, col, 1, "c")
+            if on:
+                self.cursor(s, x + 5, y + 17)
+        panel(s, 68, 176, 344, 50)
+        hp = HP_CHOICES[self.sel]
+        msg = ("NORMAL GAME. BEST SCORES ARE SAVED." if hp == BASE_HP else
+               "ADMIN RUN. BEST SCORES WILL NOT BE SAVED, SO YOUR REAL ONES STAY FAIR.")
+        for i, ln in enumerate(wrap(msg, 52)):
+            text(s, ln, 80, 188 + i * 12)
+        text(s, "ARROWS CHOOSE   Z OR X DONE", 240, 246, DIM, 1, "c")
+
     @staticmethod
     def sky_of(n):
         return 0 if n <= 2 else 1 if n <= 4 else 2 if n <= 7 else 3
@@ -1353,11 +1407,15 @@ class Game:
         s.fill(TEAL, (386, 175, int(76 * max(0, min(1, now / self.end))), 3))
         panel(s, 376, 194, 96, 32)
         text(s, "FLAME", 386, 202, DIM)
-        text(s, "%d/20" % self.hp, 462, 202, CREAM if self.hp > 6 else (255, 90, 90), 1, "r")
+        full = self.maxhp
+        text(s, "ENDLESS" if self.endless else "%d/%d" % (self.hp, full), 462, 202,
+             CREAM if self.hp > full * 0.3 else (255, 90, 90), 1, "r")
+        if self.admin:
+            text(s, "ADMIN RUN", 424, 232, EMBER, 1, "c")
         s.fill((60, 30, 52), (386, 213, 76, 5))
-        s.fill(CREAM, (386, 213, int(76 * self.hp_show / 20), 5))
-        s.fill(EMBER, (386, 213, int(76 * self.hp / 20), 5))
-        s.fill(AMBER, (386, 213, int(76 * self.hp / 20), 2))
+        s.fill(CREAM, (386, 213, int(76 * self.hp_show / full), 5))
+        s.fill(EMBER, (386, 213, int(76 * self.hp / full), 5))
+        s.fill(AMBER, (386, 213, int(76 * self.hp / full), 2))
 
     def menu_box(self, s, items, y):
         panel(s, 170, y, 140, 16 + 16 * len(items))
@@ -1400,6 +1458,8 @@ class Game:
             text(s, self.rank, 330, 72, col, 6, "c")
             if self.record:
                 text(s, "NEW BEST!", 328, 134, AMBER, 1, "c")
+            elif self.admin:
+                text(s, "ADMIN: NOT SAVED", 328, 134, EMBER, 1, "c")
         items = ("NEXT LEVEL", "PLAY AGAIN", "LEVELS") if self.level < MAX_LEVEL else ("PLAY AGAIN", "LEVELS")
         self.menu_box(s, items, 172)
         draw_hero(s, 64, 214, self.t)
