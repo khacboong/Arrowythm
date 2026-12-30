@@ -1,6 +1,6 @@
-"""EMBERWARD - a pixel shield-rhythm prototype.
+"""STRONTYTHM - a pixel shield-rhythm prototype.
 
-Run:  python3 emberward.py        (needs pygame-ce or pygame)
+Run:  python3 strontythm.py        (needs pygame-ce or pygame)
 Turn: arrow keys / WASD           Confirm: Z / Enter / Space
 Back or pause: X / Esc            Fullscreen: F
 """
@@ -68,6 +68,17 @@ TALK = ["", "OH. A LITTLE FLAME, ON MY ROOF? I ONLY POINT WHERE THE WIND GOES. H
         "SOME ARROWS TRAVEL IN PAIRS NOW. BLINK AND YOU WILL MISS ONE.",
         "MY BOLTS ARE RATTLING. I HAVE NEVER SPUN LIKE THIS.",
         "EVERY WIND THERE IS, LITTLE EMBER. ALL OF THEM. AT ONCE."]
+
+# Tutorial lessons: title, advice, arrow kinds, blocks needed, beats between arrows
+LESSONS = [
+    ("WHITE", "TURN THE SHIELD TO FACE THE ARROW. USE ARROW KEYS OR WASD.", ("white",), 5, 2),
+    ("YELLOW", "IT SWINGS ONE SIDE CLOCKWISE UP CLOSE. LEFT TO UP, UP TO RIGHT, RIGHT TO DOWN, DOWN TO LEFT.", ("yellow",), 5, 2),
+    ("BLUE", "TURN YOUR BACK! POINT THE SHIELD THE OPPOSITE WAY.", ("blue",), 5, 2),
+    ("CURVED", "IT LANDS ON A CORNER. HOLD TWO KEYS, LIKE UP AND RIGHT.", ("curved",), 5, 2),
+    ("ALL MIXED", "NOW ALL OF THEM. THE GLOWING ARROW LANDS NEXT.", ("white", "yellow", "white", "blue", "curved"), 12, 1),
+]
+OOPS = {"white": "OOPS! FACE THE SIDE IT COMES FROM.", "yellow": "OOPS! GO ONE SIDE CLOCKWISE.",
+        "blue": "OOPS! SHIELD GOES ON THE OTHER SIDE.", "curved": "OOPS! HOLD BOTH KEYS TOGETHER."}
 
 # =============================================================== COLOURS ====
 INK = (14, 13, 30)
@@ -642,14 +653,14 @@ class Game:
         global ART
         pygame.mixer.pre_init(44100, -16, 2, 512)
         pygame.init()
-        pygame.display.set_caption("EMBERWARD")
+        pygame.display.set_caption("STRONTYTHM")
         flags = pygame.SCALED | pygame.RESIZABLE
         try:
             self.scr = pygame.display.set_mode((W, H), flags, vsync=1)
         except pygame.error:
             self.scr = pygame.display.set_mode((W, H), flags)
         self.view = pygame.Surface((W, H))
-        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True}
+        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False}
         self.best = {}
         try:
             with open(SAVE) as f:
@@ -661,6 +672,7 @@ class Game:
         ART = Art()
         self.snd = Sound(self.opts)
         self.t, self.level, self.shake, self.wipe = 0.0, 1, 0.0, 0.0
+        self.tutorial, self.after = False, None
         self.parts, self.rings, self.pops = [], [], []
         self.leaves = [[random.uniform(0, W), random.uniform(0, 250), random.uniform(20, 60), random.uniform(0, 6)] for _ in range(26)]
         self.go("title")
@@ -759,13 +771,15 @@ class Game:
             return True
 
     def key_title(self, k):
-        if self.pick(k, 5):
-            if self.sel == 4:
+        if self.pick(k, 6):
+            if self.sel == 5:
                 pygame.event.post(pygame.event.Event(pygame.QUIT))
             elif self.sel == 0:
                 self.begin(self.level)
+            elif self.sel == 1:
+                self.start_tutorial()
             else:
-                self.go(("levels", "help", "options")[self.sel - 1])
+                self.go(("levels", "help", "options")[self.sel - 2])
 
     def key_levels(self, k):
         if self.back(k):
@@ -809,6 +823,9 @@ class Game:
 
     def begin(self, level):
         self.level = level
+        if not self.opts["tutor"]:         # first time: learn the arrows, then play
+            self.start_tutorial(level)
+            return
         self.snd.fade(400)
         self.go("talk")
 
@@ -822,13 +839,72 @@ class Game:
             else:
                 self.start_level()
 
+    # ------------------------------------------------------------ tutorial
+    def start_tutorial(self, after=None):
+        """The real battle, but slow, with an endless flame and one lesson at a time."""
+        self.go("play")
+        self.tutorial, self.after = True, after
+        self.song, self.song_name = {"bpm": 84.0, "offset": 0.0, "length": 9999}, ""
+        if self.snd.on:
+            pygame.mixer.music.load(os.path.join(ASSETS, "menu.ogg"))
+        self.d = dict(difficulty(1), damage=0, travel=2.3)
+        self.end, self.arrows = 1e9, []
+        self.reset_run()
+        self.lesson, self.count, self.shown, self.tip, self.rest = 0, 0, 0, "", 0.0
+        self.next_t = 0.0
+        self.snd.start(1.0, True)
+
+    def leave_tutorial(self):
+        self.opts["tutor"] = True
+        self.save()
+        self.tutorial = False
+        if self.after:
+            self.begin(self.after)
+        else:
+            self.go("title")
+
+    def teach(self, dt, now):
+        """Feed arrows on the beat until the lesson's goal is reached."""
+        if self.rest > 0:
+            self.rest -= dt
+            if self.rest <= 0:
+                self.lesson, self.count, self.shown, self.tip = self.lesson + 1, 0, 0, ""
+                if self.lesson >= len(LESSONS):
+                    self.leave_tutorial()
+            return
+        _, _, kinds, goal, beats = LESSONS[self.lesson]
+        beat = 60 / self.song["bpm"]
+        travel = self.d["travel"]
+        if self.count >= goal:
+            self.live, self.queue, self.rest = [], [], 1.8
+            self.snd.play("win")
+            self.burst(CX, CY, AMBER, 30, 130)
+            return
+        if self.next_t < now + travel:
+            self.next_t = math.ceil((now + travel + 0.1) / beat) * beat
+        if len(self.queue) < 2:
+            kind = kinds[self.shown % len(kinds)] if len(kinds) == 1 else random.choice(kinds)
+            side = (LEFT, UP, RIGHT, DOWN)[self.shown % 4] if self.shown < 4 else random.choice((LEFT, UP, RIGHT, DOWN))
+            if kind == "curved":
+                side = (side + 1) % 8
+            self.queue.append(Arrow(self.next_t, kind, side, travel, random.choice((1, -1))))
+            self.shown += 1
+            self.next_t += beat * beats
+
     def start_level(self):
+        if self.tutorial:
+            self.start_tutorial(self.after)
+            return
         self.go("play")
         key = "hopes" if self.level < SONG_SWITCH else "glamour"
         self.song, self.song_name = self.snd.load(key)
         self.d = difficulty(self.level)
         self.end = min(self.d["length"], self.song["length"] - 1)
         self.arrows = build_chart(self.level, self.song)
+        self.reset_run()
+        self.snd.start(1.2, self.song["length"] > 999)
+
+    def reset_run(self):
         self.total, self.live = len(self.arrows), []
         self.queue = list(self.arrows)
         self.shield = Shield()
@@ -838,7 +914,6 @@ class Game:
         self.aim = self.aim_to = 0.0
         self.ending = False
         self.parts, self.rings, self.pops = [], [], []
-        self.snd.start(1.2, self.song["length"] > 999)
 
     def key_play(self, k):
         if k in KEYS:
@@ -857,6 +932,8 @@ class Game:
             self.snd.pause(False)
         elif hit and self.sel == 1:
             self.start_level()
+        elif hit and self.tutorial:
+            self.leave_tutorial()
         elif hit:
             self.go("levels")
 
@@ -890,6 +967,10 @@ class Game:
 
     def update_play(self, dt):
         now = self.now()
+        if self.tutorial:
+            self.teach(dt, now)
+            if not self.tutorial:
+                return
         while self.queue and self.queue[0].t - self.queue[0].travel <= now:
             a = self.queue.pop(0)
             self.live.append(a)
@@ -942,6 +1023,8 @@ class Game:
         self.snd.play("perfect" if sharp else "block")
         self.burst(x, y, A_COL[a.kind][0], 12 if sharp else 7, 100, ang8(a.dir))
         self.flash = 1.0
+        if self.tutorial:
+            self.count, self.tip = self.count + 1, "GREAT! RIGHT ON THE BEAT." if sharp else "BLOCKED!"
         if self.combo % 20 == 0 and self.hp < 20:
             self.hp = min(20, self.hp + 2)
             self.snd.play("heal")
@@ -957,6 +1040,8 @@ class Game:
         self.snd.play("hurt")
         self.burst(CX, CY, EMBER, 16, 120)
         self.pop("MISS", CY - 48, (255, 90, 90))
+        if self.tutorial:
+            self.tip = OOPS[a.kind]
 
     def accuracy(self):
         n = self.perfect + self.good + self.miss
@@ -1005,7 +1090,7 @@ class Game:
         pygame.display.flip()
 
     def logo(self, s, x, y):
-        word = "EMBERWARD"
+        word = "STRONTYTHM"
         for i, ch in enumerate(word):
             yy = y + round(math.sin(self.t * 2 + i * 0.6) * 1.6)
             px = x - text_w(word, 5) // 2 + i * 30
@@ -1023,19 +1108,20 @@ class Game:
     def draw_title(self, s):
         self.backdrop(s, 0)
         draw_vane(s, 74, 122, self.t, 0, self.t * 0.6)
-        self.logo(s, 240, 26)
+        self.logo(s, 218, 26)
         text(s, "KEEP THE LITTLE LIGHT LIT", 240, 74, CREAM, 1, "c")
         panel(s, 168, 94, 144, 98)
-        for i, item in enumerate(("PLAY", "LEVELS", "HOW TO PLAY", "OPTIONS", "QUIT")):
+        for i, item in enumerate(("PLAY", "TUTORIAL", "LEVELS", "HOW TO PLAY", "OPTIONS", "QUIT")):
             on = i == self.sel
             label = "PLAY LEVEL %d" % self.level if i == 0 else item
-            text(s, label, 200, 106 + i * 16, AMBER if on else CREAM)
+            text(s, label, 200, 104 + i * 14, AMBER if on else CREAM)
             if on:
-                self.cursor(s, 183, 106 + i * 16)
+                self.cursor(s, 183, 104 + i * 14)
         draw_hero(s, 384, 206, self.t)
         draw_shield(s, 384, 206, self.t * 0.9)
         panel(s, 96, 204, 236, 38)
-        note = ("THE WIND IS PICKING UP. READY?", "TEN STORMS. NONE OF THEM GENTLE FOR LONG.",
+        note = ("THE WIND IS PICKING UP. READY?", "PRACTISE EVERY ARROW. YOUR FLAME CANNOT GO OUT.",
+                "TEN STORMS. NONE OF THEM GENTLE FOR LONG.",
                 "FOUR KINDS OF ARROW. ONE SMALL SHIELD.", "SOUND, TIMING AND SCREEN SHAKE.",
                 "THE LANTERN WILL BE HERE WHEN YOU RETURN.")[self.sel]
         shown = note[:int((self.st - self.typed) * 40)]
@@ -1165,6 +1251,12 @@ class Game:
         pygame.draw.circle(s, mix(SKIES[sky][1], CREAM, self.beat * 0.4), (CX, CY), R_SHIELD + 4 + int(self.beat * 3), 1)
         blue = any(a.kind == "blue" and a.t - now < 0.8 for a in self.live)
         draw_hero(s, CX, CY, self.t, self.hurt)
+        if self.tutorial and self.live and self.t % 0.4 < 0.28:
+            # dotted ghost of where the shield should go
+            a = self.live[0]
+            for i in range(-3, 4):
+                x, y = polar(CX, CY, ang8(a.need) + i * 0.2, R_SHIELD + 7)
+                s.fill(A_COL[a.kind][0], (int(round(x)) - 1, int(round(y)) - 1, 2, 2))
         draw_shield(s, CX, CY, self.shield.ang, self.flash, blue)
         for a in reversed(self.live):
             x, y = a.pos(now)
@@ -1175,10 +1267,34 @@ class Game:
                 glow(s, x, y, 11, mix(INK, A_COL[a.kind][1], 0.45))
             draw_arrow(s, x, y, a.heading(now), a.kind)
         self.draw_effects(s)
+        if self.tutorial:
+            self.lesson_box(s)
+            return
         self.hud(s, now)
         if now < 1.6:
             text(s, NAMES[self.level], CX, 62, AMBER, 2, "c")
             text(s, "NOW PLAYING: " + self.song_name, CX, 84, CREAM, 1, "c")
+
+    def lesson_box(self, s):
+        name, advice, kinds, goal, _ = LESSONS[min(self.lesson, len(LESSONS) - 1)]
+        col = A_COL[kinds[0]][0] if len(kinds) == 1 else AMBER
+        panel(s, 364, 22, 112, 226, col)
+        text(s, "LESSON %d/%d" % (min(self.lesson + 1, len(LESSONS)), len(LESSONS)), 374, 34, DIM)
+        text(s, name, 374, 48, col)
+        for i, ln in enumerate(wrap(advice, 16)):
+            text(s, ln, 374, 64 + i * 11)
+        for i in range(goal):
+            s.fill(col if i < self.count else (50, 44, 74), (374 + (i % 6) * 15, 160 + i // 6 * 10, 11, 6))
+        tip = "WELL DONE!" if self.rest > 0 else self.tip
+        for i, ln in enumerate(wrap(tip, 16) if tip else []):
+            text(s, ln, 374, 184 + i * 11, (255, 130, 120) if tip.startswith("OOPS") else TEAL)
+        text(s, "ENDLESS FLAME", 374, 222, EMBER)
+        text(s, "X: PAUSE/SKIP", 374, 234, DIM)
+        if self.rest > 0:
+            last = self.lesson == len(LESSONS) - 1
+            text(s, "YOU ARE READY!" if last else "NICE!", CX, 66, AMBER, 2, "c")
+        else:
+            text(s, "DOTS SHOW WHERE THE SHIELD GOES", CX, 6, CREAM, 1, "c")
 
     def hud(self, s, now):
         panel(s, 376, 84, 96, 104)
@@ -1213,7 +1329,7 @@ class Game:
         self.draw_play(s)
         panel(s, 170, 70, 140, 30)
         text(s, "PAUSED", 240, 79, AMBER, 2, "c")
-        self.menu_box(s, ("RESUME", "RESTART", "LEVELS"), 104)
+        self.menu_box(s, ("RESUME", "RESTART", "SKIP TUTORIAL" if self.tutorial else "LEVELS"), 104)
 
     def draw_over(self, s):
         s.fill(INK)

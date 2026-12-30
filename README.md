@@ -2,13 +2,13 @@
 A rhythm game inspired by Undyne the Undying in Undertale
 
 
-## EMBERWARD
+## The game
 
 A pixel shield-rhythm prototype. You are a small flame in a lantern, and a haunted weathervane is shooting arrows at you in time with the music.
 
 ```
 python3 -m pip install -r requirements.txt
-python3 emberward.py
+python3 strontythm.py
 ```
 
 | Arrow | How to block it |
@@ -20,10 +20,12 @@ python3 emberward.py
 
 Keys: arrows or WASD turn the shield, Z/Enter confirms, X/Esc goes back or pauses, F is fullscreen.
 
+A playable tutorial with an endless flame starts the first time you press Play. Replay it any time from the main menu.
+
 ### Music
 
 No commercial songs are included. The game looks for your own copies in this folder, the folder above it, `~/Downloads` and `~/Music`: a file with "hopes" and "dreams" in its name for levels 1-4, and one with "death" and "glamo" for levels 5-10. Without them it plays a built-in original tune.
 
 ### Tuning
 
-All difficulty numbers come from `difficulty(n)` near the top of `emberward.py`, which works up to level 100. No two arrows land closer than `MIN_GAP` (0.1 s).
+All difficulty numbers come from `difficulty(n)` near the top of `strontythm.py`, which works up to level 100. No two arrows land closer than `MIN_GAP` (0.1 s).
