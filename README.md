@@ -16,7 +16,7 @@ python3 strontythm.py
 | White | Face it |
 | Yellow | Swings a quarter turn clockwise when close, so face the next side round |
 | Blue | Turn your back: shield faces the opposite way |
-| Curved | Lands on a corner: hold two keys, such as up + right. Corners block nothing else |
+| Curved | Lands on a straight side or a corner, so watch the bend. Hold two keys, such as up + right, for a corner. Corners block no other arrow |
 
 Keys: arrows or WASD turn the shield, Z/Enter confirms, X/Esc goes back or pauses, F is fullscreen.
 

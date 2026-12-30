@@ -63,6 +63,7 @@ def difficulty(n):
         "yellow": special,
         "blue": special if n >= 3 else 0,
         "curved": special if n >= 4 else 0,
+        "curve_side": min(0.5, 0.25 + 0.05 * (n - 3)),     # curved ones ending on a straight side
         "doubles": 0 if n < 8 else min(0.5, 0.05 * (n - 7)),  # 0.1s pairs
         "damage": 2 + n // 5,
         "length": LENGTHS[min(n, len(LENGTHS)) - 1],
@@ -89,11 +90,11 @@ LESSONS = [
     ("WHITE", "TURN THE SHIELD TO FACE THE ARROW. USE ARROW KEYS OR WASD.", ("white",), 5, 2),
     ("YELLOW", "IT SWINGS ONE SIDE CLOCKWISE UP CLOSE. LEFT TO UP, UP TO RIGHT, RIGHT TO DOWN, DOWN TO LEFT.", ("yellow",), 5, 2),
     ("BLUE", "TURN YOUR BACK! POINT THE SHIELD THE OPPOSITE WAY.", ("blue",), 5, 2),
-    ("CURVED", "IT LANDS ON A CORNER. HOLD TWO KEYS, LIKE UP AND RIGHT. CORNERS BLOCK NOTHING ELSE.", ("curved",), 5, 2),
+    ("CURVED", "IT CURVES IN AND LANDS ON A SIDE OR A CORNER. WATCH THE BEND. CORNERS NEED TWO KEYS.", ("curved",), 6, 2),
     ("ALL MIXED", "NOW ALL OF THEM. THE GLOWING ARROW LANDS NEXT.", ("white", "yellow", "white", "blue", "curved"), 12, 1),
 ]
 OOPS = {"white": "OOPS! FACE THE SIDE IT COMES FROM.", "yellow": "OOPS! GO ONE SIDE CLOCKWISE.",
-        "blue": "OOPS! SHIELD GOES ON THE OTHER SIDE.", "curved": "OOPS! HOLD BOTH KEYS TOGETHER."}
+        "blue": "OOPS! SHIELD GOES ON THE OTHER SIDE.", "curved": "OOPS! THAT WAS A CORNER. HOLD TWO KEYS."}
 
 # =============================================================== COLOURS ====
 INK = (14, 13, 30)
@@ -506,7 +507,8 @@ def build_chart(level, song, seed=None):
         side = (prev + move) % 8
         prev = side
         if kind == "curved":
-            arrows.append(Arrow(t, kind, (side + rnd.choice([1, -1])) % 8, d["travel"], rnd.choice([1, -1])))
+            turn = 0 if rnd.random() < d["curve_side"] else rnd.choice([1, -1])
+            arrows.append(Arrow(t, kind, (side + turn) % 8, d["travel"], rnd.choice([1, -1])))
         else:
             start = (side - 2) % 8 if kind == "yellow" else side
             arrows.append(Arrow(t, kind, start, d["travel"]))
@@ -636,7 +638,7 @@ class Shield:
 
     def __init__(self):
         self.face, self.held, self.ang, self.keep, self.pressed = UP, [], ang8(UP), -9, -9
-        self.curve_next = False
+        self.corner_next = False
 
     def down(self, d, now):
         if d in self.held:
@@ -647,12 +649,12 @@ class Shield:
     def up(self, d, now):
         if d in self.held:
             self.held.remove(d)
-            if self.curve_next and self.face % 2 and len(self.held) == 1:
+            if self.corner_next and self.face % 2 and len(self.held) == 1:
                 self.keep = now + 0.09       # letting go of two keys is never perfectly even
 
-    def update(self, now, dt, curve_next=False):
-        self.curve_next = curve_next
-        if self.held and (now >= self.keep or not curve_next):
+    def update(self, now, dt, corner_next=False):
+        self.corner_next = corner_next
+        if self.held and (now >= self.keep or not corner_next):
             new = self.held[-1]
             for o in reversed(self.held[:-1]):
                 if (o - new) % 4 == 2:
@@ -919,8 +921,8 @@ class Game:
         if len(self.queue) < 2:
             kind = kinds[self.shown % len(kinds)] if len(kinds) == 1 else random.choice(kinds)
             side = (LEFT, UP, RIGHT, DOWN)[self.shown % 4] if self.shown < 4 else random.choice((LEFT, UP, RIGHT, DOWN))
-            if kind == "curved":
-                side = (side + 1) % 8
+            if kind == "curved" and (self.shown % 2 == 0 if len(kinds) == 1 else random.random() < 0.5):
+                side = (side + 1) % 8      # corner; the others end on a straight side
             self.queue.append(Arrow(self.next_t, kind, side, travel, random.choice((1, -1))))
             self.shown += 1
             self.next_t += beat * beats
@@ -1010,7 +1012,7 @@ class Game:
             self.live.append(a)
             self.aim_to = ang8(a.start)
         nxt = self.live[0] if self.live else None
-        self.shield.update(now, dt, nxt is not None and nxt.kind == "curved")
+        self.shield.update(now, dt, nxt is not None and nxt.need % 2 == 1)
         for a in self.live:
             if now < a.t - self.EARLY:
                 break
@@ -1075,8 +1077,12 @@ class Game:
         self.burst(CX, CY, EMBER, 16, 120)
         self.pop("MISS", CY - 48, (255, 90, 90))
         if self.tutorial:
-            corner = self.shield.face % 2 and a.kind != "curved"
-            self.tip = "OOPS! CORNERS ONLY BLOCK CURVED ARROWS." if corner else OOPS[a.kind]
+            if a.kind == "curved" and a.need % 2 == 0:
+                self.tip = "OOPS! THAT ONE ENDED ON A STRAIGHT SIDE."
+            elif a.kind != "curved" and self.shield.face % 2:
+                self.tip = "OOPS! CORNERS ONLY BLOCK CURVED ARROWS."
+            else:
+                self.tip = OOPS[a.kind]
 
     def accuracy(self):
         n = self.perfect + self.good + self.miss
@@ -1199,7 +1205,7 @@ class Game:
         text(s, "HOW TO PLAY", 240, 10, AMBER, 2, "c")
         text(s, "TURN THE SHIELD WITH ARROWS OR WASD. LAND IT ON THE BEAT!", 240, 30, CREAM, 1, "c")
         info = (("white", "WHITE", "FACE IT."), ("yellow", "YELLOW", "SWINGS ONE SIDE CLOCKWISE AS IT GETS CLOSE."),
-                ("blue", "BLUE", "TURN YOUR BACK. SHIELD FACES AWAY."), ("curved", "CURVED", "LANDS ON A CORNER. HOLD TWO KEYS. CORNERS BLOCK NOTHING ELSE."))
+                ("blue", "BLUE", "TURN YOUR BACK. SHIELD FACES AWAY."), ("curved", "CURVED", "SIDE OR CORNER? WATCH THE BEND. TWO KEYS MAKE A CORNER."))
         for i, (k, name, desc) in enumerate(info):
             x, y = 10 + (i % 2) * 232, 44 + (i // 2) * 100
             panel(s, x, y, 228, 94, A_COL[k][1])
@@ -1207,7 +1213,7 @@ class Game:
             t = (self.t + i * 0.5) % loop
             turn = int((self.t + i * 0.5) / loop)
             side = (LEFT, UP, RIGHT, DOWN)[turn % 4]
-            a = Arrow(1.9, k, (side + 1) % 8 if k == "curved" else side, 1.8)
+            a = Arrow(1.9, k, (side + 1) % 8 if k == "curved" and turn % 2 == 0 else side, 1.8)
             cx, cy = x + 52, y + 47
             f = max(0, min(1, (t - 1.35) / 0.18))
             diff = (ang8(a.need) - ang8(a.need + 3) + math.pi) % (2 * math.pi) - math.pi
