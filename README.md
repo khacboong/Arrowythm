@@ -16,11 +16,19 @@ python3 strontythm.py
 | White | Face it |
 | Yellow | Swings a quarter turn clockwise when close, so face the next side round |
 | Blue | Turn your back: shield faces the opposite way |
-| Curved | Lands on a corner: hold two keys, such as up + right |
+| Curved | Lands on a corner: hold two keys, such as up + right. Corners block nothing else |
 
 Keys: arrows or WASD turn the shield, Z/Enter confirms, X/Esc goes back or pauses, F is fullscreen.
 
 A playable tutorial with an endless flame starts the first time you press Play. Replay it any time from the main menu.
+
+### Saves
+
+Scores, settings and your last level save automatically:
+
+- macOS: `~/Library/Application Support/Strontythm/save.json`
+- Windows: `%APPDATA%\Strontythm\save.json`
+- Linux: `~/.local/share/Strontythm/save.json`
 
 ### Music
 

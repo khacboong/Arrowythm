@@ -18,7 +18,22 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
-SAVE = os.path.join(HERE, "save.json")
+OLD_SAVE = os.path.join(HERE, "save.json")      # where the first version saved
+
+
+def save_folder():
+    """The usual per-user place for game saves on each system."""
+    home = os.path.expanduser("~")
+    if sys.platform == "darwin":
+        base = os.path.join(home, "Library", "Application Support")
+    elif sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+    return os.path.join(base, "Strontythm")
+
+
+SAVE = os.path.join(save_folder(), "save.json")
 
 W, H = 480, 270
 CX, CY = 240, 136          # the lantern never leaves this spot
@@ -74,7 +89,7 @@ LESSONS = [
     ("WHITE", "TURN THE SHIELD TO FACE THE ARROW. USE ARROW KEYS OR WASD.", ("white",), 5, 2),
     ("YELLOW", "IT SWINGS ONE SIDE CLOCKWISE UP CLOSE. LEFT TO UP, UP TO RIGHT, RIGHT TO DOWN, DOWN TO LEFT.", ("yellow",), 5, 2),
     ("BLUE", "TURN YOUR BACK! POINT THE SHIELD THE OPPOSITE WAY.", ("blue",), 5, 2),
-    ("CURVED", "IT LANDS ON A CORNER. HOLD TWO KEYS, LIKE UP AND RIGHT.", ("curved",), 5, 2),
+    ("CURVED", "IT LANDS ON A CORNER. HOLD TWO KEYS, LIKE UP AND RIGHT. CORNERS BLOCK NOTHING ELSE.", ("curved",), 5, 2),
     ("ALL MIXED", "NOW ALL OF THEM. THE GLOWING ARROW LANDS NEXT.", ("white", "yellow", "white", "blue", "curved"), 12, 1),
 ]
 OOPS = {"white": "OOPS! FACE THE SIDE IT COMES FROM.", "yellow": "OOPS! GO ONE SIDE CLOCKWISE.",
@@ -617,10 +632,11 @@ BACK = (pygame.K_x, pygame.K_ESCAPE)
 
 
 class Shield:
-    """Newest key wins. Two keys make a corner, unless a straight arrow is next."""
+    """Newest key wins. Two keys make a corner, which only blocks curved arrows."""
 
     def __init__(self):
         self.face, self.held, self.ang, self.keep, self.pressed = UP, [], ang8(UP), -9, -9
+        self.curve_next = False
 
     def down(self, d, now):
         if d in self.held:
@@ -631,17 +647,17 @@ class Shield:
     def up(self, d, now):
         if d in self.held:
             self.held.remove(d)
-            if self.face % 2 and len(self.held) == 1:
+            if self.curve_next and self.face % 2 and len(self.held) == 1:
                 self.keep = now + 0.09       # letting go of two keys is never perfectly even
 
-    def update(self, now, dt, corners=True):
-        if self.held and now >= self.keep:
+    def update(self, now, dt, curve_next=False):
+        self.curve_next = curve_next
+        if self.held and (now >= self.keep or not curve_next):
             new = self.held[-1]
-            if corners:
-                for o in reversed(self.held[:-1]):
-                    if (o - new) % 4 == 2:
-                        new = (new + 1) % 8 if (o - new) % 8 == 2 else (new - 1) % 8
-                        break
+            for o in reversed(self.held[:-1]):
+                if (o - new) % 4 == 2:
+                    new = (new + 1) % 8 if (o - new) % 8 == 2 else (new - 1) % 8
+                    break
             self.face = new
         diff = (ang8(self.face) - self.ang + math.pi) % (2 * math.pi) - math.pi
         self.ang += diff * min(1, dt * 38)
@@ -661,28 +677,44 @@ class Game:
             self.scr = pygame.display.set_mode((W, H), flags)
         self.view = pygame.Surface((W, H))
         self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False}
-        self.best = {}
-        try:
-            with open(SAVE) as f:
-                data = json.load(f)
-            self.opts.update({k: v for k, v in data.get("opts", {}).items() if k in self.opts})
-            self.best = data.get("best", {})
-        except (OSError, ValueError):
-            pass
+        self.best, self.level = {}, 1
+        self.load_save()
         ART = Art()
         self.snd = Sound(self.opts)
-        self.t, self.level, self.shake, self.wipe = 0.0, 1, 0.0, 0.0
+        self.t, self.shake, self.wipe = 0.0, 0.0, 0.0
         self.tutorial, self.after = False, None
         self.parts, self.rings, self.pops = [], [], []
         self.leaves = [[random.uniform(0, W), random.uniform(0, 250), random.uniform(20, 60), random.uniform(0, 6)] for _ in range(26)]
         self.go("title")
 
+    def load_save(self):
+        """Read the save, falling back to its backup, then to the old location."""
+        for path in (SAVE, SAVE + ".bak", OLD_SAVE):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                opts = {k: v for k, v in data.get("opts", {}).items() if k in self.opts and type(v) is type(self.opts[k])}
+                best = {k: [int(v[0]), str(v[1])] for k, v in data.get("best", {}).items()}
+                level = max(1, min(MAX_LEVEL, int(data.get("level", 1))))
+            except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+                continue
+            self.opts.update(opts)
+            self.best, self.level = best, level
+            if path != SAVE:
+                self.save()
+            return
+
     def save(self):
+        """Autosave. Written to a spare file first, so a crash cannot ruin it."""
         try:
-            with open(SAVE, "w") as f:
-                json.dump({"opts": self.opts, "best": self.best}, f)
-        except OSError:
-            pass
+            os.makedirs(os.path.dirname(SAVE), exist_ok=True)
+            with open(SAVE + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"opts": self.opts, "best": self.best, "level": self.level}, f)
+            if os.path.exists(SAVE):
+                os.replace(SAVE, SAVE + ".bak")
+            os.replace(SAVE + ".tmp", SAVE)
+        except OSError as e:
+            print("Could not save:", e)
 
     def go(self, state):
         self.state, self.sel, self.st, self.typed = state, 0, 0.0, 0
@@ -818,11 +850,13 @@ class Game:
             self.go("title")
             return
         self.snd.volume()
+        self.save()
         if not hit:
             self.snd.play("move")
 
     def begin(self, level):
         self.level = level
+        self.save()
         if not self.opts["tutor"]:         # first time: learn the arrows, then play
             self.start_tutorial(level)
             return
@@ -976,11 +1010,11 @@ class Game:
             self.live.append(a)
             self.aim_to = ang8(a.start)
         nxt = self.live[0] if self.live else None
-        self.shield.update(now, dt, nxt is None or nxt.kind == "curved")
+        self.shield.update(now, dt, nxt is not None and nxt.kind == "curved")
         for a in self.live:
             if now < a.t - self.EARLY:
                 break
-            # exactly one side counts for each arrow
+            # Exact match only: a corner never covers the two sides next to it.
             if self.shield.face == a.need and (a is nxt or now >= a.t):
                 a.ok = True
             if now >= a.t and a.ok:
@@ -1041,7 +1075,8 @@ class Game:
         self.burst(CX, CY, EMBER, 16, 120)
         self.pop("MISS", CY - 48, (255, 90, 90))
         if self.tutorial:
-            self.tip = OOPS[a.kind]
+            corner = self.shield.face % 2 and a.kind != "curved"
+            self.tip = "OOPS! CORNERS ONLY BLOCK CURVED ARROWS." if corner else OOPS[a.kind]
 
     def accuracy(self):
         n = self.perfect + self.good + self.miss
@@ -1164,7 +1199,7 @@ class Game:
         text(s, "HOW TO PLAY", 240, 10, AMBER, 2, "c")
         text(s, "TURN THE SHIELD WITH ARROWS OR WASD. LAND IT ON THE BEAT!", 240, 30, CREAM, 1, "c")
         info = (("white", "WHITE", "FACE IT."), ("yellow", "YELLOW", "SWINGS ONE SIDE CLOCKWISE AS IT GETS CLOSE."),
-                ("blue", "BLUE", "TURN YOUR BACK. SHIELD FACES AWAY."), ("curved", "CURVED", "LANDS ON A CORNER. HOLD TWO KEYS."))
+                ("blue", "BLUE", "TURN YOUR BACK. SHIELD FACES AWAY."), ("curved", "CURVED", "LANDS ON A CORNER. HOLD TWO KEYS. CORNERS BLOCK NOTHING ELSE."))
         for i, (k, name, desc) in enumerate(info):
             x, y = 10 + (i % 2) * 232, 44 + (i // 2) * 100
             panel(s, x, y, 228, 94, A_COL[k][1])
@@ -1212,7 +1247,7 @@ class Game:
         elif self.sel == 3:
             msg = "  ".join("%s: %s" % (SONGS[k][1], "FOUND." if v else "NOT FOUND.") for k, v in self.snd.found.items())
         else:
-            msg = "LEFT AND RIGHT CHANGE A SETTING."
+            msg = "LEFT AND RIGHT CHANGE A SETTING. EVERYTHING SAVES BY ITSELF."
         for i, ln in enumerate(wrap(msg, 45)):
             text(s, ln, 102, 197 + i * 11)
 
