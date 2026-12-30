@@ -43,50 +43,100 @@ TURN_R = 58                # where yellow arrows swing round
 
 # ============================================================ DIFFICULTY ====
 # Every number is a formula of the level, so it keeps scaling up to level 100.
-MAX_LEVEL = 10             # levels shown in the menu
+MAX_LEVEL = 20             # levels shown in the menu
 MIN_GAP = 0.1              # no two arrows ever land closer than this (seconds)
-SONG_SWITCH = 5            # this level and up use the second song
+SONG_SWITCH = 11           # this level and up use the second song
 
-SONGS = {                  # words to look for in the file name, beat map
-    "hopes": (("hopes", "dreams"), "HOPES AND DREAMS"),
+SONGS = {                  # words to look for in the file name, title
     "glamour": (("death", "glamo"), "DEATH BY GLAMOUR"),
+    "hopes": (("hopes", "dreams"), "HOPES AND DREAMS"),
 }
-LENGTHS = [32, 42, 54, 66, 78, 90, 102, 114, 125, 136]
+BUILT_IN_LENGTH = 150      # seconds of the built-in tune per level
+
+# The level each arrow first appears in. RARE ones only turn up now and then.
+MAIN = {"white": 1, "yellow": 2, "blue": 3, "curved": 5}
+RARE = {"gold": 4, "green": 6, "black": 8, "spiral": 10, "rainbow": 12}
+
+
+def song_key(n):
+    return "glamour" if n < SONG_SWITCH else "hopes"
 
 
 def difficulty(n):
-    special = 0 if n < 2 else min(0.15, 0.07 + 0.01 * n)
+    x = 1 + (n - 1) * 0.5                                  # gentle steps over 20 levels
+    special = min(0.15, 0.07 + 0.01 * x)
     return {
-        "travel": max(0.35, 2.4 * 0.88 ** (n - 1)),        # seconds in flight
-        "rate": min(9.0, 0.9 + 0.36 * (n - 1)),            # arrows per second
-        "gap": max(MIN_GAP, 0.70 * 0.82 ** (n - 1)),       # usual closest pair
-        "yellow": special,
-        "blue": special if n >= 3 else 0,
-        "curved": special if n >= 4 else 0,
-        "curve_side": min(0.5, 0.25 + 0.05 * (n - 3)),     # curved ones ending on a straight side
-        "doubles": 0 if n < 8 else min(0.5, 0.05 * (n - 7)),  # 0.1s pairs
-        "damage": 2 + n // 5,
-        "length": LENGTHS[min(n, len(LENGTHS)) - 1],
+        "travel": max(0.35, 2.4 * 0.88 ** (x - 1)),        # seconds in flight
+        "rate": min(9.0, 0.9 + 0.36 * (x - 1)),            # arrows per second
+        "gap": max(MIN_GAP, 0.70 * 0.82 ** (x - 1)),       # usual closest pair
+        "yellow": special if n >= MAIN["yellow"] else 0,
+        "blue": special if n >= MAIN["blue"] else 0,
+        "curved": special if n >= MAIN["curved"] else 0,
+        "curve_side": min(0.5, 0.25 + 0.05 * (x - 2)),     # curved ones ending on a straight side
+        "rare_every": max(6.0, 10 - 0.15 * n),             # seconds between rare arrows
+        "doubles": 0 if n < 14 else min(0.5, 0.04 * (n - 13)),  # 0.1s pairs
+        "damage": 2 + int(x) // 5,
     }
-
 
 BASE_HP = 20
 HP_CHOICES = [20, 30, 50, 100, 200, 500, 999, 0]     # admin panel; 0 means infinite
 
 # Directions are eighths of a turn, clockwise on screen, starting at right.
 RIGHT, DOWN, LEFT, UP = 0, 2, 4, 6
-NAMES = ["LEVEL", "LIGHT BREEZE", "SHIFTING AIR", "BACKDRAFT", "CROSSWIND", "SHOWTIME",
-         "SQUALL", "GALE", "TEMPEST", "CYCLONE", "EYE OF THE STORM"]
-TALK = ["", "OH. A LITTLE FLAME, ON MY ROOF? I ONLY POINT WHERE THE WIND GOES. HOLD STILL.",
-        "STILL LIT? THEN MIND THE YELLOW ONES. THEY CHANGE THEIR MINDS. CLOCKWISE.",
-        "BLUE ARROWS HATE BEING STARED AT. TURN YOUR BACK ON THEM.",
-        "THE WIND DOES NOT ONLY BLOW FOUR WAYS. HOLD TWO KEYS FOR THE CORNERS.",
-        "NEW SONG! I HAVE BEEN PRACTISING MY SPINS. DO TRY TO KEEP UP.",
-        "YOU ARE QUITE BRIGHT, FOR SOMETHING SO SMALL. LET US GO FASTER.",
-        "THE WHOLE TOWN IS WATCHING THE SKY TONIGHT.",
-        "SOME ARROWS TRAVEL IN PAIRS NOW. BLINK AND YOU WILL MISS ONE.",
-        "MY BOLTS ARE RATTLING. I HAVE NEVER SPUN LIKE THIS.",
-        "EVERY WIND THERE IS, LITTLE EMBER. ALL OF THEM. AT ONCE."]
+NAMES = ["LEVEL", "LIGHT BREEZE", "SHIFTING AIR", "BACKDRAFT", "GOLDEN HOUR", "CROSSWIND", "LONG GUST",
+         "SQUALL", "FALSE CALM", "GALE", "WHIRLWIND", "SECOND WIND", "PRISM SKY", "UPDRAFT", "TWIN GUSTS",
+         "TEMPEST", "THUNDERHEAD", "CYCLONE", "BLACK SQUALL", "LAST LIGHT", "EYE OF THE STORM"]
+BOSSES = {10: 5, 20: 3}    # boss level: how many levels harder its second round is
+
+# name, title, briefing, what they say, what they say when you win
+FOES = [None,
+    ("VANE", "THE WEATHERVANE", "A COPPER SPIRIT ON THE TALLEST ROOF. IT POINTS, AND ARROWS FOLLOW. WHITE ARROWS ONLY.",
+     "OH. A LITTLE FLAME, ON MY ROOF? I ONLY POINT WHERE THE WIND GOES. HOLD STILL.", "HM. THE WIND LIKES YOU."),
+    ("DRIP", "THE RAIN BUCKET", "IT CATCHES EVERY LEAK IN TOWN AND NEVER COMPLAINS. NEW: YELLOW ARROWS SWING ONE SIDE CLOCKWISE.",
+     "PLIP. FIRE NEAR THE BUCKET? PLOP. THAT IS MY WHOLE JOB, YOU KNOW.", "PLIP... FINE. STAY DRY."),
+    ("SOOT", "THE CHIMNEY GHOST", "MADE OF OLD SMOKE AND OLDER GRUDGES. NEW: BLUE ARROWS. TURN YOUR BACK ON THEM.",
+     "FLAMES USED TO LIVE BELOW ME. THEY ALL LEFT. DO NOT LOOK AT ME.", "YOU COULD VISIT. SOMETIMES."),
+    ("LINEN", "THE LOST BEDSHEET", "BLEW OFF A WASHING LINE NINE YEARS AGO AND LOVED IT. NEW: GOLD ARROWS HEAL YOU. CATCH THEM!",
+     "WHEEE! OH! ARE YOU THE SUN? I AM NOT READY TO BE DRY!", "WARM! YOU ARE SO WARM!"),
+    ("TICK", "THE LATE CLOCK", "ALWAYS FOUR MINUTES BEHIND AND FURIOUS ABOUT IT. NEW: CURVED ARROWS. HOLD TWO KEYS FOR CORNERS.",
+     "YOU ARE EARLY. OR I AM LATE. EITHER WAY IT IS YOUR FAULT.", "TIME WELL SPENT. DO NOT TELL."),
+    ("KITE", "THE RUNAWAY", "SNAPPED ITS OWN STRING TO SEE THE SEA. NEW: GREEN ARROWS HAVE A TAIL. HOLD UNTIL IT ENDS.",
+     "HOLD ON TIGHT! THAT IS WHAT THEY ALWAYS TOLD ME. NOW YOU TRY.", "YOU HELD ON. I NEVER COULD."),
+    ("BROLLY", "THE UPSIDE UMBRELLA", "TURNED INSIDE OUT IN A STORM AND NOW THINKS IT IS A BAT.",
+     "SKREEE! I AM A TERRIFYING CREATURE OF THE NIGHT! ...ARE YOU SCARED YET?", "A LITTLE SCARED? PLEASE?"),
+    ("NOD", "THE SLEEPY MOON LAMP", "HAS NOT STAYED AWAKE THROUGH ONE FIGHT. NEW: BLACK ARROWS STOP, WAIT, THEN RUSH IN.",
+     "ZZZ... OH, WE STARTED? SORRY. I WILL JUST... REST... MY... NOW!", "GOOD FIGHT... GOOD NIGHT..."),
+    ("FIZZ", "THE BROKEN NEON SIGN", "USED TO SAY OPEN. NOW IT ONLY SAYS PEN. VERY TOUCHY ABOUT IT.",
+     "BZZT! LOOK AT ME! NOT YOU, EVERYONE ELSE! THE BOSS IS WATCHING TONIGHT!", "BZZT. OKAY. YOU GLOW BETTER."),
+    ("LUMORA", "BOSS: THE SPOTLIGHT MOTH", "STAR OF THE NIGHT SKY, IN HER OWN OPINION. SPIRAL ARROWS CIRCLE YOU FIRST. THE SONG PLAYS TWICE.",
+     "DARLING! A LIVE FLAME, ON MY STAGE! DO YOU KNOW WHAT MOTHS DO TO FLAMES? WE ADORE THEM.", "TAKE THE BOW, DARLING. YOU EARNED IT."),
+    ("POSTWING", "THE UNSENT LETTER", "NOBODY EVER POSTED IT, SO IT GREW WINGS. IT IS ADDRESSED TO YOU.",
+     "FINALLY, THE RIGHT ADDRESS! SIGN HERE. AND HERE. AND HERE. AND HERE.", "DELIVERED! AT LAST!"),
+    ("PRISMA", "THE FALLEN CHANDELIER", "EVERY COLOUR AT ONCE, AND NO FAVOURITE. NEW: RAINBOW ARROWS. OBEY THE LAST COLOUR.",
+     "RED? NO, BLUE. NO! WAIT. LET ME START AGAIN. NO, STAY THERE.", "I CHOOSE... ORANGE. LIKE YOU."),
+    ("BEACON", "THE TINY LIGHTHOUSE", "FAR FROM THE SEA AND TOO PROUD TO ASK FOR DIRECTIONS.",
+     "HALT, SMALL SHIP! YOU ARE NOT A SHIP? THEN WHY ARE YOU LIT?", "SAFE HARBOUR TO YOU, SMALL SHIP."),
+    ("HOB AND NOB", "THE KETTLE TWINS", "THEY FINISH EACH OTHER'S WHISTLES. BEWARE: SOME ARROWS NOW LAND IN QUICK PAIRS.",
+     "WE HEARD - THERE WAS - A FIRE - AT LAST! COULD YOU - HOLD STILL - UNDER US?", "TEA - ANY TIME - YOU LIKE."),
+    ("RATTLE", "THE LOOSE COG", "FELL OUT OF THE CLOCK TOWER. THE BELL HAS BEEN IN A BAD MOOD SINCE.",
+     "CLANK! SHE THINKS I LEFT ON PURPOSE. CLANK! I ONLY SLIPPED!", "TELL HER I MISS THE NOISE."),
+    ("CUMULO", "THE STORM KING", "A VERY SMALL CLOUD WITH A VERY LARGE CROWN.",
+     "KNEEL! OR FLICKER! WHATEVER YOU DO! I HAVE THUNDER AND I AM NEARLY READY TO USE IT!", "YOU MAY BE MY ROYAL CANDLE."),
+    ("WHIRLI", "THE GARDEN PINWHEEL", "SPINS WHEN HAPPY. SPINS WHEN SAD. IT IS HARD TO TELL.",
+     "ROUND AND ROUND! I THINK THIS IS WHAT HAPPY FEELS LIKE!", "AGAIN! AGAIN! ...LATER?"),
+    ("UMBRA", "THE POCKET ECLIPSE", "IT DOES NOT HATE THE LIGHT. IT JUST STANDS IN THE WAY.",
+     "SHH. FOR ONE SONG, LET IT BE DARK. NOTHING BAD HAPPENS IN THE DARK. MOSTLY.", "THERE YOU ARE. STILL SHINING."),
+    ("TALLOW", "THE CANDLE QUEEN", "SHE WAS BRIGHT ONCE. SHE GUARDS THE LAST STAIR TO THE BELL TOWER.",
+     "I BURNED AS YOU BURN. GO HOME, CHILD, WHILE THERE IS SOMETHING LEFT OF YOU.", "THEN BURN FOR BOTH OF US."),
+    ("TOLLA", "BOSS: THE BELL GIANT", "THE GREAT BELL OF THE TOWER, CRACKED AND ALONE. EVERY ARROW YOU KNOW. THE SONG PLAYS TWICE.",
+     "FOR A HUNDRED YEARS I RANG, AND NOBODY RANG BACK. ONE LAST SONG, LITTLE LIGHT. LET THEM HEAR IT.", "SO THAT IS WHAT AN ANSWER SOUNDS LIKE."),
+]
+ROUND_TWO = {10: ("ENCORE!", "DID YOU THINK THAT WAS THE WHOLE SHOW, DARLING?"),
+             20: ("SECOND TOLL", "THE CRACK WIDENS. SOMETHING BRIGHT IS INSIDE. AGAIN. LOUDER.")}
+
+MODES = ["normal", "mirror", "duet"]
+MODE_INFO = {"normal": "ONE LANTERN, ONE SHIELD.", "mirror": "LEFT AND RIGHT KEYS ARE SWAPPED!",
+             "duet": "2 PLAYERS! WASD IS LEFT, ARROW KEYS ARE RIGHT."}
 
 # Tutorial lessons: title, advice, arrow kinds, blocks needed, beats between arrows
 LESSONS = [
@@ -95,9 +145,17 @@ LESSONS = [
     ("BLUE", "TURN YOUR BACK! POINT THE SHIELD THE OPPOSITE WAY.", ("blue",), 5, 2),
     ("CURVED", "IT CURVES IN AND LANDS ON A SIDE OR A CORNER. WATCH THE BEND. CORNERS NEED TWO KEYS.", ("curved",), 6, 2),
     ("ALL MIXED", "NOW ALL OF THEM. THE GLOWING ARROW LANDS NEXT.", ("white", "yellow", "white", "blue", "curved"), 12, 1),
+    ("GREEN", "RARE. A LONG TAIL! BLOCK IT AND KEEP THE SHIELD THERE UNTIL IT ENDS.", ("green",), 3, 4),
+    ("GOLD", "RARE AND FAST. BLOCK IT TO HEAL. MISSING IT DOES NOT HURT.", ("gold",), 3, 3),
+    ("BLACK", "RARE. IT STOPS, WAITS, THEN RUSHES IN. FACE ITS SIDE.", ("black",), 3, 4),
+    ("SPIRAL", "RARE. IT CIRCLES YOU, THEN STRIKES. WATCH WHERE IT LEAVES THE CIRCLE.", ("spiral",), 3, 4),
+    ("RAINBOW", "RARE. IT KEEPS CHANGING. FOLLOW THE RULE OF ITS LAST COLOUR.", ("rainbow",), 4, 4),
 ]
 OOPS = {"white": "OOPS! FACE THE SIDE IT COMES FROM.", "yellow": "OOPS! GO ONE SIDE CLOCKWISE.",
-        "blue": "OOPS! SHIELD GOES ON THE OTHER SIDE.", "curved": "OOPS! THAT WAS A CORNER. HOLD TWO KEYS."}
+        "blue": "OOPS! SHIELD GOES ON THE OTHER SIDE.", "curved": "OOPS! THAT WAS A CORNER. HOLD TWO KEYS.",
+        "green": "OOPS! HOLD UNTIL THE TAIL ENDS.", "gold": "TOO QUICK! NO HARM DONE.",
+        "black": "OOPS! IT WAITS, THEN RUSHES.", "spiral": "OOPS! WATCH WHERE IT TURNS IN.",
+        "rainbow": "OOPS! USE THE LAST COLOUR'S RULE."}
 
 # =============================================================== COLOURS ====
 INK = (14, 13, 30)
@@ -112,7 +170,11 @@ COPPER_D = (122, 62, 58)
 VERD = (92, 166, 144)
 VERD_D = (44, 88, 98)
 A_COL = {"white": ((244, 244, 252), (150, 156, 190)), "yellow": ((255, 220, 72), (190, 118, 30)),
-         "blue": ((88, 164, 255), (40, 74, 190)), "curved": ((240, 126, 226), (138, 52, 156))}
+         "blue": ((88, 164, 255), (40, 74, 190)), "curved": ((240, 126, 226), (138, 52, 156)),
+         "green": ((128, 236, 120), (34, 124, 74)), "gold": ((255, 246, 190), (240, 150, 40)),
+         "black": ((30, 26, 48), (176, 164, 222)), "spiral": ((255, 146, 92), (176, 58, 66)),
+         "rainbow": ((255, 255, 255), (150, 156, 190))}
+P_COL = [AMBER, (120, 200, 255)]           # duet player colours
 SKIES = [((26, 22, 58), (92, 58, 112), (226, 126, 96)), ((12, 26, 56), (28, 80, 108), (112, 180, 150)),
          ((22, 14, 48), (92, 32, 100), (240, 96, 130)), ((14, 14, 34), (62, 32, 66), (206, 74, 58))]
 
@@ -343,23 +405,38 @@ def draw_shield(dst, x, y, ang, flash=0.0, back=False, r=R_SHIELD - 3):
         dst.fill(INK, (int(round(px)), int(round(py)), 1, 1))
 
 
-def draw_arrow(dst, x, y, ang, kind, k=1.0):
+def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False):
     light, dark = A_COL[kind]
     ca, sa = math.cos(ang), math.sin(ang)
 
     def p(u, v):
         return x + (u * ca - v * sa) * k, y + (u * sa + v * ca) * k
 
+    rim = A_COL["black"][1] if kind == "black" else INK
     bend = 2.6 if kind == "curved" else 0
     shaft = [p(-15, bend * 1.6), p(-8, 0), p(-3, -bend * 0.3)]
     head = [p(1, 0), p(-7, -5), p(-5, 0), p(-7, 5)]
-    poly(dst, INK, [p(3, 0), p(-9, -7), p(-7, 0), p(-9, 7)])
+    poly(dst, rim, [p(3, 0), p(-9, -7), p(-7, 0), p(-9, 7)])
     ip = [(int(round(a)), int(round(b))) for a, b in shaft]
     pygame.draw.lines(dst, INK, False, ip, 5)
     pygame.draw.lines(dst, dark, False, ip, 2)
     poly(dst, light, head)
     if kind == "blue":        # hollow head
         poly(dst, INK, [p(-2, 0), p(-5, -2), p(-4, 0), p(-5, 2)])
+    if kind == "gold":        # a healing plus sign
+        a = p(-12, 0)
+        dst.fill(dark, (int(a[0]) - 3, int(a[1]) - 1, 7, 3))
+        dst.fill(dark, (int(a[0]) - 1, int(a[1]) - 3, 3, 7))
+        dst.fill(light, (int(a[0]) - 2, int(a[1]), 5, 1))
+        dst.fill(light, (int(a[0]), int(a[1]) - 2, 1, 5))
+    if kind == "spiral":      # a ring round the shaft
+        a = p(-11, 0)
+        pygame.draw.circle(dst, light, (int(a[0]), int(a[1])), 5, 1)
+    if shifting:              # rainbow sparks while the colour can still change
+        for i, c in enumerate(("yellow", "blue", "curved", "green")):
+            a = p(-13 - (i % 2) * 5, (i - 1.5) * 4)
+            dst.fill(A_COL[c][0], (int(a[0]), int(a[1]), 2, 2))
+    light = dark if kind == "black" else light
     for s in (-1, 1):         # feathers
         a, b = p(-15, bend * 1.6), p(-18, s * 4 + bend * 1.6)
         pygame.draw.line(dst, light, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), 1)
@@ -423,24 +500,414 @@ def draw_vane(dst, x, y, t, beat=0.0, aim=0.0, hurt=False, roof=True):
     return x, y - 6
 
 
+def draw_roof(dst, x, y):
+    poly(dst, (22, 18, 40), [(x - 62, 270), (x, y + 58), (x + 62, 270)])
+    for i in range(1, 9):
+        yy = y + 58 + i * 9
+        half = int((yy - y - 58) * 62 / max(1, 270 - y - 58))
+        for xx in range(-half + (i % 2) * 5, half - 3, 11):
+            dst.fill((44, 34, 64), (x + xx, yy, 7, 1))
+
+
+class Pen:
+    """Small helper so each foe is drawn relative to its own centre."""
+
+    def __init__(self, dst, x, y, t, beat, aim, form):
+        self.d, self.x, self.y, self.t, self.beat, self.aim, self.form = dst, x, y, t, beat, aim, form
+
+    def poly(self, col, *pts, edge=True):
+        q = [(self.x + a, self.y + b) for a, b in pts]
+        if edge:
+            mx, my = sum(a for a, _ in q) / len(q), sum(b for _, b in q) / len(q)
+            poly(self.d, INK, [(a + (a > mx) - (a < mx), b + (b > my) - (b < my)) for a, b in q])
+        poly(self.d, col, q)
+
+    def disc(self, col, a, b, rad, edge=True):
+        c = (int(round(self.x + a)), int(round(self.y + b)))
+        if edge:
+            pygame.draw.circle(self.d, INK, c, int(rad) + 1)
+        pygame.draw.circle(self.d, col, c, int(rad))
+
+    def box(self, col, a, b, w, h):
+        self.d.fill(col, (int(round(self.x + a)), int(round(self.y + b)), int(w), int(h)))
+
+    def line(self, col, *pts, w=1):
+        pygame.draw.lines(self.d, col, False, [(int(round(self.x + a)), int(round(self.y + b))) for a, b in pts], w)
+
+    def glow(self, a, b, rad, col):
+        glow(self.d, self.x + a, self.y + b, int(rad), col)
+
+    def eyes(self, a, b, gap, col=CREAM, pupil=INK, size=5, angry=False):
+        """Eyes that look where the next arrow comes from, and blink."""
+        for s in (-1, 1):
+            ex = a + s * gap
+            if self.t % 3.7 < 0.12:
+                self.box(pupil, ex - size // 2, b, size, 1)
+                continue
+            self.box(col, ex - size // 2, b - size // 2, size, size)
+            self.box(pupil, ex - 1 + math.cos(self.aim) * 1.4, b - 1 + math.sin(self.aim) * 1.4, 2, 2)
+            if angry:
+                self.poly(INK, (ex - s * 4, b - size // 2 + 1), (ex + s * 4, b - size // 2 - 3), (ex - s * 4, b - size // 2 - 3), edge=False)
+
+
+def f_drip(p):
+    wob = math.sin(p.t * 3) * 2
+    p.line((130, 140, 160), (-19, -8), (-14 + wob, -28), (14 + wob, -28), (19, -8), w=2)
+    p.poly((112, 126, 158), (-20, -8), (20, -8), (15, 28), (-15, 28))
+    p.poly((156, 172, 202), (-20, -8), (-9, -8), (-9, 28), (-15, 28), edge=False)
+    p.poly((86, 176, 226), (-18, -8), (-8, -13 + wob), (4, -9 - wob), (18, -8 - p.beat * 4), (17, -4), (-17, -4))
+    p.eyes(0, 8, 7)
+    p.box(INK, -3, 17, 6, 2)
+    d = p.t * 40 % 34
+    p.disc((86, 176, 226), 23, -6 + d, 2)
+
+
+def f_soot(p):
+    p.box((92, 50, 58), -14, 14, 28, 44)
+    for i in range(4):
+        p.box((130, 72, 70), -13 + (i % 2) * 7, 18 + i * 9, 12, 5)
+    p.box((150, 90, 80), -17, 10, 34, 6)
+    for i in range(7):
+        a = i * 0.9 + p.t * 0.8
+        p.disc((58, 54, 78), math.cos(a) * 13, -10 + math.sin(a * 1.3) * 9, 10 + p.beat * 2, edge=False)
+    p.disc((78, 74, 102), 0, -10, 14, edge=False)
+    p.eyes(0, -10, 6, (255, 150, 90), (120, 40, 40), 5, True)
+
+
+def f_linen(p):
+    n = 9
+    top = [(-22 + i * 5.5, -24 + math.sin(p.t * 4 + i) * 2) for i in range(n)]
+    low = [(-24 + i * 6 + math.sin(p.t * 3 + i * 0.7) * 3, 26 + (5 if i % 2 else -2) + math.sin(p.t * 5 + i) * 3) for i in range(n)]
+    p.poly((226, 224, 240), *top, *low[::-1])
+    for i in (2, 4, 6):
+        p.line((178, 180, 214), top[i], low[i])
+    for sx in (-18, 17):
+        p.box(AMBER, sx - 1, -30, 4, 9)
+    p.eyes(0, -6, 7, INK, CREAM, 5)
+    p.disc((240, 150, 160), 0, 5, 3 + p.beat * 2, edge=False)
+
+
+def f_tick(p):
+    for s in (-1, 1):
+        p.line((150, 100, 60), (s * 9, 20), (s * 12, 34 + (p.beat * 3 if s > 0 else 0)), w=3)
+        p.disc((220, 170, 80), s * 12, -22 - p.beat * 3, 7)
+    p.disc((190, 130, 60), 0, 0, 24)
+    p.disc((244, 232, 200), 0, 0, 19, edge=False)
+    for i in range(12):
+        a = i * math.pi / 6
+        p.box((120, 80, 60), math.cos(a) * 16 - 1, math.sin(a) * 16 - 1, 2, 2)
+    p.eyes(0, -5, 7, CREAM, INK, 5, True)
+    p.line((90, 50, 60), (0, 2), polar(0, 2, p.aim, 14), w=2)
+    p.line((90, 50, 60), (0, 2), polar(0, 2, p.t * 2, 9), w=2)
+
+
+def f_kite(p):
+    sw = math.sin(p.t * 2.4) * 4
+    pts = [(sw + math.sin(p.t * 4 - i * 0.7) * i * 1.2, 22 + i * 5) for i in range(8)]
+    p.line(CREAM, *pts)
+    for i in (2, 4, 6):
+        a, b = pts[i]
+        p.poly((250, 120, 120), (a - 5, b - 3), (a, b), (a - 5, b + 3), edge=False)
+        p.poly((250, 210, 100), (a + 5, b - 3), (a, b), (a + 5, b + 3), edge=False)
+    p.poly((240, 90, 100), (sw, -34 - p.beat * 3), (22, -6), (0, 24), (-22, -6))
+    p.poly((255, 206, 96), (sw, -34 - p.beat * 3), (22, -6), (0, -6), edge=False)
+    p.poly((88, 190, 200), (-22, -6), (0, -6), (0, 24), edge=False)
+    p.eyes(0, -10, 6)
+
+
+def f_brolly(p):
+    f = math.sin(p.t * 5) * 4 - p.beat * 4
+    p.line((196, 160, 110), (0, -8), (0, 30), (-4, 34), (-8, 30), w=3)
+    for s in (-1, 1):
+        p.poly((116, 70, 168), (0, -10), (s * 16, -20 + f), (s * 36, -26 + f), (s * 30, -10 + f), (s * 23, -4 + f), (s * 15, 0), (s * 8, 2))
+        p.line((184, 130, 230), (0, -6), (s * 36, -26 + f))
+        p.line((184, 130, 230), (0, -4), (s * 23, -4 + f))
+        p.poly((116, 70, 168), (s * 3, -16), (s * 9, -27), (s * 11, -13))
+    p.disc((140, 90, 196), 0, -8, 12)
+    p.eyes(0, -10, 5, (255, 236, 130), INK, 5, True)
+    p.poly(CREAM, (-4, -2), (-1, -2), (-3, 3), edge=False)
+    p.poly(CREAM, (4, -2), (1, -2), (3, 3), edge=False)
+
+
+def f_nod(p):
+    b = math.sin(p.t * 1.2) * 3
+    p.glow(0, -4, 34, (50, 46, 20))
+    p.line((130, 120, 160), (0, 58), (0, 26), w=3)
+    p.disc((252, 226, 140), 0, -2 + b, 24)
+    p.disc((60, 48, 96), 11, -9 + b, 19, edge=False)
+    awake = p.beat > 0.55
+    if awake:
+        p.box(INK, -14, -2 + b, 4, 5)
+    else:
+        p.line(INK, (-16, 0 + b), (-13, 2 + b), (-10, 0 + b))
+    p.poly((96, 120, 210), (-22, -14 + b), (-2, -26 + b), (18, -34 + b), (20, -28 + b), (-8, -14 + b))
+    p.disc(CREAM, 20, -29 + b, 4)
+    for i in range(3):
+        u = (p.t * 0.5 + i / 3) % 1
+        text(p.d, "Z", p.x + 14 + u * 16, p.y - 14 - u * 26, mix(CREAM, INK, u), 1, "l", False)
+
+
+def f_fizz(p):
+    on = not (p.t % 2.3 < 0.1 or 0.2 < p.t % 2.3 < 0.26)
+    c = (255, 90, 170) if on else (96, 50, 84)
+    p.box((44, 40, 62), -30, -26, 60, 44)
+    p.box((74, 68, 98), -30, -26, 60, 2)
+    p.box((74, 68, 98), -2, 18, 4, 40)
+    if on:
+        p.glow(0, -4, 36, (60, 16, 40))
+    p.line(c, (-26, -22), (26, -22), (26, 14), (-26, 14), (-26, -22), w=2)
+    text(p.d, "PEN", p.x + 6, p.y + 3, (110, 240, 240) if on else (50, 80, 90), 1, "c", False)
+    text(p.d, "O", p.x - 18, p.y + 3, (60, 64, 84), 1, "l", False)
+    p.eyes(0, -10, 8, CREAM if on else DIM, INK, 6, True)
+    if p.beat > 0.6:
+        for s in (-1, 1):
+            p.line((255, 244, 160), (s * 32, -14), (s * 38, -18), (s * 35, -10), (s * 42, -12))
+
+
+def f_lumora(p):
+    f = math.sin(p.t * 3) * 5 - p.beat * 5
+    hot = p.form > 1
+    wing, inner, lamp = ((250, 90, 130), (255, 180, 90), (255, 250, 210)) if hot else ((120, 60, 150), (186, 96, 190), (255, 226, 130))
+    p.glow(0, -4, 54, (70, 26, 40) if hot else (40, 20, 50))
+    for s in (-1, 1):
+        for i, a in enumerate((-0.5, 0.2)):          # stage beams sweep behind her
+            aa = -math.pi / 2 + s * (0.5 + 0.3 * math.sin(p.t * 1.4 + i)) + a * 0.3
+            tip = polar(0, -8, aa, 62)
+            p.poly(mix(INK, lamp, 0.4), (0, -8), (tip[0] - 7, tip[1]), (tip[0] + 7, tip[1]), edge=False)
+        p.poly(wing, (s * 4, -10), (s * 26, -40 - f), (s * 50, -36 - f), (s * 53, -16 - f), (s * 36, 2), (s * 6, 4))
+        p.poly(mix(wing, INK, 0.25), (s * 5, 2), (s * 36, 6), (s * 40, 24 + f), (s * 24, 36 + f), (s * 8, 16))
+        p.poly(inner, (s * 10, -10), (s * 28, -31 - f), (s * 44, -28 - f), (s * 34, -6), edge=False)
+        for a, b, q in ((35, -23 - f, 6), (28, 18 + f * 0.6, 4)):
+            p.disc(lamp, s * a, b, q + p.beat * 2)
+            p.disc((255, 255, 255), s * a, b, max(1, q - 3), edge=False)
+        p.line(CREAM, (s * 3, -22), (s * 9, -36), (s * 17, -40 + f * 0.4))
+        p.disc(lamp, s * 17, -40 + f * 0.4, 2)
+    p.poly((70, 44, 84), (-6, -2), (6, -2), (5, 26), (0, 34), (-5, 26))
+    for i in range(3):
+        p.box(inner, -4, 6 + i * 7, 8, 2)
+    for i in range(5):                               # feather collar
+        p.disc(CREAM, -10 + i * 5, -4 + abs(i - 2), 4)
+    p.disc((104, 66, 120), 0, -15, 10)
+    p.eyes(0, -16, 5, lamp, (110, 20, 70), 6)
+    if hot:
+        for i in range(6):
+            a = p.t * 2 + i * math.pi / 3
+            p.box(lamp, math.cos(a) * 46, -8 + math.sin(a) * 40, 2, 2)
+
+
+def f_postwing(p):
+    f = math.sin(p.t * 7) * 6
+    for s in (-1, 1):
+        for i in range(3):
+            p.poly((236, 238, 250), (s * 18, -8 + i * 4), (s * (42 - i * 5), -24 + f + i * 9), (s * (38 - i * 5), -14 + f + i * 9))
+    p.poly((248, 230, 196), (-22, -16), (22, -16), (22, 16), (-22, 16))
+    p.poly((228, 200, 156), (-22, -16), (22, -16), (0, 4 + p.beat * 3), edge=False)
+    p.line((150, 110, 90), (-22, -16), (0, 4 + p.beat * 3), (22, -16))
+    p.disc((214, 60, 70), 0, 5 + p.beat * 3, 5)
+    p.eyes(0, -8, 9, INK, CREAM, 5)
+
+
+def f_prisma(p):
+    p.line((190, 160, 90), (0, -58), (0, -24), w=2)
+    p.poly((214, 176, 92), (-8, -26), (8, -26), (26, -14), (-26, -14))
+    cols = ((255, 110, 110), (255, 200, 90), (120, 230, 130), (100, 180, 255), (210, 130, 250))
+    for i in range(5):
+        a = -22 + i * 11
+        sw = math.sin(p.t * 2 + i) * 2
+        c = cols[(i + int(p.t * 3)) % 5]
+        ln = 12 if i in (0, 4) else 20 if i in (1, 3) else 30
+        p.poly(c, (a + sw, -12), (a + 6 + sw, -4), (a + sw, ln + p.beat * 3), (a - 6 + sw, -4))
+        p.poly(mix(c, (255, 255, 255), 0.5), (a + sw, -12), (a + sw, ln), (a - 6 + sw, -4), edge=False)
+    p.eyes(0, -2, 8, (255, 255, 255), INK, 6)
+
+
+def f_beacon(p):
+    a = p.t * 1.6
+    for q in (0, math.pi):
+        t1, t2 = polar(0, -24, a + q - 0.16, 56), polar(0, -24, a + q + 0.16, 56)
+        p.poly(mix(INK, (255, 236, 150), 0.4), (0, -24), t1, t2, edge=False)
+    p.poly((238, 236, 240), (-10, -14), (10, -14), (16, 40), (-16, 40))
+    for i in range(3):
+        y0, y1 = -6 + i * 16, 2 + i * 16
+        w0, w1 = 10 + (y0 + 14) * 0.11, 10 + (y1 + 14) * 0.11
+        p.poly((222, 72, 82), (-w0, y0), (w0, y0), (w1, y1), (-w1, y1), edge=False)
+    p.box((60, 66, 100), -13, -17, 26, 4)
+    p.box((255, 240, 160), -8, -31, 16, 14)
+    p.poly((222, 72, 82), (-11, -31), (0, -42 - p.beat * 3), (11, -31))
+    p.eyes(0, -24, 4, (255, 255, 255), INK, 5)
+    p.line(INK, (-5, 7), (0, 9), (5, 7), w=2)
+
+
+def f_twins(p):
+    for s, c in ((-1, (226, 98, 90)), (1, (84, 150, 220))):
+        up = -p.beat * 6 if (int(p.t * 2) % 2 == 0) == (s < 0) else 0
+        x0 = s * 21
+        p.line(mix(c, INK, 0.4), (x0 - 9, -4 + up), (x0 - 6, -16 + up), (x0 + 6, -16 + up), (x0 + 9, -4 + up), w=2)
+        p.poly(c, (x0 + s * 12, 4 + up), (x0 + s * 24, -6 + up), (x0 + s * 21, 2 + up), (x0 + s * 12, 13 + up))
+        p.disc(c, x0, 8 + up, 15)
+        p.disc(mix(c, (255, 255, 255), 0.4), x0 - 5, 2 + up, 4, edge=False)
+        p.box(mix(c, INK, 0.3), x0 - 8, -6 + up, 16, 3)
+        p.eyes(x0, 8 + up, 5, CREAM, INK, 5)
+        for i in range(3):
+            u = (p.t * 0.9 + i / 3) % 1
+            p.disc(mix(CREAM, INK, 0.3 + u * 0.6), x0 + s * (24 + u * 6), -8 + up - u * 24, 2 + u * 2, edge=False)
+
+
+def f_rattle(p):
+    a = p.t * 1.2 + p.beat * 0.3
+    for i in range(8):
+        q = a + i * math.pi / 4
+        p.poly((170, 150, 130), polar(0, 0, q - 0.2, 20), polar(0, 0, q - 0.14, 32), polar(0, 0, q + 0.14, 32), polar(0, 0, q + 0.2, 20))
+    p.disc((190, 168, 142), 0, 0, 23)
+    p.disc((120, 100, 100), 0, 0, 16, edge=False)
+    p.disc((54, 44, 64), 0, 0, 13, edge=False)
+    p.eyes(0, -2, 5, (255, 170, 80), INK, 6)
+    for i in range(4):
+        p.box((90, 74, 80), polar(0, 0, a + i * math.pi / 2, 19)[0] - 1, polar(0, 0, a + i * math.pi / 2, 19)[1] - 1, 3, 3)
+
+
+def f_cumulo(p):
+    if p.beat > 0.5:
+        p.line((255, 240, 120), (-6, 14), (-12, 26), (-5, 26), (-13, 42), w=2)
+        p.line((255, 240, 120), (10, 14), (6, 24), (13, 24), (8, 36), w=2)
+    for a, b, q in ((-19, 4, 12), (18, 4, 13), (-8, -5, 14), (8, -6, 15), (0, 6, 15)):
+        p.disc((92, 98, 138), a, b + math.sin(p.t * 2 + a) * 1.5, q)
+    for a, b, q in ((-19, 2, 9), (18, 2, 10), (-8, -7, 11), (8, -8, 12), (0, 4, 13)):
+        p.disc((134, 142, 186), a, b + math.sin(p.t * 2 + a) * 1.5, q, edge=False)
+    j = -p.beat * 5
+    p.poly((250, 200, 70), (-17, -18 + j), (-20, -38 + j), (-9, -28 + j), (0, -42 + j), (9, -28 + j), (20, -38 + j), (17, -18 + j))
+    for a in (-10, 0, 10):
+        p.box((226, 70, 90), a - 1, -23 + j, 3, 3)
+    p.eyes(0, 0, 8, CREAM, INK, 6, True)
+
+
+def f_whirli(p):
+    p.box((190, 160, 120), -1, 0, 3, 58)
+    a = p.t * 3 + p.beat
+    for i, c in enumerate(((255, 120, 130), (255, 210, 100), (110, 214, 170), (120, 170, 255), (206, 140, 250), (255, 160, 90))):
+        q = a + i * math.pi / 3
+        p.poly(c, (0, 0), polar(0, 0, q, 34), polar(0, 0, q + 0.75, 26))
+        p.poly(mix(c, INK, 0.3), (0, 0), polar(0, 0, q + 0.38, 17), polar(0, 0, q + 0.75, 26), edge=False)
+    p.disc(CREAM, 0, 0, 11)
+    p.eyes(0, -1, 4, INK, CREAM, 4)
+    p.line(INK, (-3, 5), (0, 7), (3, 5))
+
+
+def f_umbra(p):
+    for i in range(16):
+        q = i * math.pi / 8 + p.t * 0.3
+        ln = 34 + (6 if i % 2 else 0) + p.beat * 6 + math.sin(p.t * 3 + i) * 2
+        p.poly((255, 190, 110) if i % 2 else (220, 100, 90), polar(0, 0, q - 0.12, 22), polar(0, 0, q, ln), polar(0, 0, q + 0.12, 22), edge=False)
+    p.glow(0, 0, 40, (60, 30, 20))
+    p.disc((255, 226, 170), 0, 0, 25)
+    p.disc((16, 12, 28), 1, 1, 24, edge=False)
+    p.eyes(0, -2, 8, (255, 226, 170), (16, 12, 28), 5)
+
+
+def f_tallow(p):
+    p.glow(0, -30, 26, (70, 40, 14))
+    p.poly((214, 190, 170), (-13, -12), (13, -12), (20, 40), (-20, 40))
+    p.poly((244, 226, 204), (-13, -12), (-3, -12), (-6, 40), (-20, 40), edge=False)
+    for i in range(5):
+        a = -16 + i * 8
+        p.disc((244, 226, 204), a, 34 + math.sin(p.t + i) * 2, 5)
+    for a, b in ((-12, 4), (11, 9), (4, 1)):
+        p.box((250, 238, 222), a, -10, 3, 8 + b)
+    p.poly((190, 60, 80), (-14, 8), (14, 8), (16, 16), (-16, 16))
+    p.poly((250, 200, 90), (-14, -12), (-17, -24), (-7, -17), (0, -26), (7, -17), (17, -24), (14, -12))
+    f = math.sin(p.t * 9) * 2
+    p.poly(EMBER, (-6, -25), (f, -45 - p.beat * 6), (6, -25), (0, -21), edge=False)
+    p.poly((255, 230, 150), (-3, -25), (f * 0.6, -36 - p.beat * 4), (3, -25), (0, -22), edge=False)
+    p.eyes(0, -2, 5, INK, (255, 210, 120), 5)
+
+
+def f_tolla(p):
+    sw = math.sin(p.t * 2) * 0.07 + (0.10 * p.beat if int(p.t) % 2 else -0.10 * p.beat)
+    hot = p.form > 1
+    ca, sa = math.cos(sw), math.sin(sw)
+
+    def q(a, b):
+        b += 44
+        return a * ca - b * sa, a * sa + b * ca - 44
+
+    body, lite, dark = ((200, 120, 60), (244, 176, 96), (130, 66, 52)) if hot else ((164, 112, 64), (212, 160, 96), (96, 62, 60))
+    p.glow(0, 0, 56, (76, 40, 12) if hot else (32, 24, 18))
+    p.box((70, 52, 60), -50, -50, 100, 6)
+    for s in (-1, 1):                                # stone arms
+        r1 = q(s * 30, -10)
+        hand = (s * 47, 12 + math.sin(p.t * 2 + s) * 4 - p.beat * 7)
+        p.line(INK, r1, (s * 48, -14), hand, w=11)
+        p.line((112, 106, 132), r1, (s * 48, -14), hand, w=8)
+        p.disc((146, 140, 166), hand[0], hand[1], 8)
+    p.poly(dark, q(-6, -44), q(6, -44), q(8, -34), q(-8, -34))
+    p.poly(body, q(-12, -36), q(12, -36), q(22, -24), q(27, 6), q(38, 28), q(-38, 28), q(-27, 6), q(-22, -24))
+    p.poly(lite, q(-12, -34), q(-4, -34), q(-12, 26), q(-34, 26), q(-24, 6), q(-19, -23), edge=False)
+    p.poly(dark, q(-39, 24), q(39, 24), q(41, 32), q(-41, 32))
+    p.line(lite, q(-24, -14), q(24, -14), w=2)
+    sway = math.sin(p.t * 4) * 8
+    p.disc(dark, q(sway, 38)[0], q(sway, 38)[1], 8)
+    crack = (255, 246, 190) if hot else mix((255, 150, 60), INK, 0.35 - p.beat * 0.3)
+    c = [q(10, -34), q(15, -20), q(8, -8), q(18, 6), q(11, 16), q(20, 28)]
+    p.line(crack, *c, w=4 if hot else 2)
+    if hot:
+        p.line(crack, q(8, -8), q(-6, 14), q(-2, 26), w=2)
+        p.line(crack, q(18, 6), q(28, 12), w=2)
+        for i in range(7):
+            u = (p.t * 0.7 + i / 7) % 1
+            p.box(crack, -24 + i * 8 + math.sin(p.t * 3 + i) * 3, 10 - u * 60, 2, 2)
+    e = q(-2, -2)
+    p.eyes(e[0], e[1], 10, (255, 244, 190) if hot else (255, 190, 90), (90, 30, 30), 7, hot)
+
+
+FOE_ART = [None, None, f_drip, f_soot, f_linen, f_tick, f_kite, f_brolly, f_nod, f_fizz, f_lumora, f_postwing, f_prisma,
+           f_beacon, f_twins, f_rattle, f_cumulo, f_whirli, f_umbra, f_tallow, f_tolla]
+
+
+def draw_foe(dst, n, x, y, t, beat=0.0, aim=0.0, roof=True, form=1):
+    if FOE_ART[n] is None:
+        draw_vane(dst, x, y, t, beat, aim, roof=roof)
+        return
+    if roof:
+        draw_roof(dst, x, y)
+    bob = 0 if n in (3, 8, 9, 12, 17) else math.sin(t * 2.2) * 2.5 - beat * 2
+    FOE_ART[n](Pen(dst, x, y + bob, t, beat, aim, form))
+
+
 # ================================================================= ARROWS ===
 def ang8(d):
     return d * math.pi / 4
 
 
 class Arrow:
-    __slots__ = ("t", "kind", "start", "dir", "need", "spin", "travel", "state", "ok", "shot")
+    __slots__ = ("t", "kind", "start", "dir", "need", "spin", "travel", "state", "ok", "sharp",
+                 "final", "hold", "wait", "rush", "turns", "slip")
 
-    def __init__(self, t, kind, start, travel, spin=1):
+    def __init__(self, t, kind, start, travel, spin=1, final=None, hold=0.0, wait=0.0, rush=0.3, turns=1.0):
         self.t, self.kind, self.start, self.travel, self.spin = t, kind, start, travel, spin
-        self.dir = (start + 2) % 8 if kind == "yellow" else start      # the side it lands on
-        self.need = (self.dir + 4) % 8 if kind == "blue" else self.dir  # where the shield must face
-        self.state, self.ok, self.shot = "fly", False, False
+        self.final = final or kind         # the rule that counts; only rainbow differs
+        self.hold, self.wait, self.rush, self.turns = hold, wait, rush, turns
+        self.dir = (start + 2) % 8 if self.final == "yellow" else start       # the side it lands on
+        self.need = (self.dir + 4) % 8 if self.final == "blue" else self.dir  # where the shield must face
+        self.state, self.ok, self.sharp, self.slip = "fly", False, False, 0.0
+
+    LOCK = 0.6                             # a rainbow arrow settles with this much of its flight left
+
+    def shifting(self, now):
+        return self.kind == "rainbow" and (self.t - now) / self.travel > self.LOCK
+
+    def look(self, now):
+        """The colour to draw right now."""
+        if self.kind != "rainbow":
+            return self.kind
+        if self.shifting(now):
+            return ("yellow", "blue", "white")[int(now / 0.18) % 3]
+        return self.final
 
     def pos(self, now, cx=CX, cy=CY, k=1.0):
-        u = (self.t - now) / self.travel           # 1 when fired, 0 at the shield
+        rem = self.t - now
+        u = rem / self.travel                      # 1 when fired, 0 at the shield
         a = ang8(self.dir)
-        if self.kind == "yellow":
+        if self.final == "yellow":
             a0 = ang8(self.start)
             if u > 0.56:
                 r = lerp(TURN_R, SPAWN, (u - 0.56) / 0.44)
@@ -451,6 +918,18 @@ class Arrow:
                 r, a = TURN_R, a0 + f * math.pi / 2
             else:
                 r, a = lerp(R_SHIELD, TURN_R, u / 0.26), a0 + math.pi / 2
+        elif self.kind == "black":
+            far = self.wait + self.rush
+            if rem > far:
+                r = lerp(68, SPAWN, (rem - far) / max(0.01, self.travel - far))
+            elif rem > self.rush:
+                r = 68
+            else:
+                r = lerp(R_SHIELD, 68, rem / self.rush)
+        elif self.kind == "spiral":
+            f = max(0.0, min(1.0, (u - 0.22) / 0.52))          # 1 before the orbit, 0 after it
+            a -= self.spin * f * self.turns * 2 * math.pi
+            r = lerp(62, SPAWN, (u - 0.74) / 0.26) if u > 0.74 else 62 if u > 0.22 else lerp(R_SHIELD, 62, u / 0.22)
         else:
             r = lerp(R_SHIELD, SPAWN, u)
             if self.kind == "curved":
@@ -458,72 +937,106 @@ class Arrow:
         return polar(cx, cy, a, r * k)
 
     def heading(self, now, cx=CX, cy=CY, k=1.0):
+        if self.kind == "black":                   # it stands still for a while
+            return ang8(self.dir) + math.pi
         x0, y0 = self.pos(now, cx, cy, k)
         x1, y1 = self.pos(now + 0.012, cx, cy, k)
         return math.atan2(y1 - y0, x1 - x0)
 
 
-def build_chart(level, song, seed=None):
-    """Pick the song's strongest notes, more of them as the level rises."""
-    d = difficulty(level)
-    rnd = random.Random(level * 101 if seed is None else seed)
+def make_arrow(t, kind, side, d, beat, rnd):
+    """Build any arrow so that it lands on, or curves in to, the given side."""
+    tr = d["travel"]
+    pause = beat * 2 if beat < 0.5 else beat       # long enough to notice in a fast song
+    if kind == "yellow":
+        return Arrow(t, kind, (side - 2) % 8, tr)
+    if kind == "curved":
+        turn = 0 if rnd.random() < d["curve_side"] else rnd.choice([1, -1])
+        return Arrow(t, kind, (side + turn) % 8, tr, rnd.choice([1, -1]))
+    if kind == "green":
+        return Arrow(t, kind, side, tr, hold=pause)
+    if kind == "gold":
+        return Arrow(t, kind, side, max(0.5, tr * 0.62))
+    if kind == "black":
+        rush = max(0.28, tr * 0.22)
+        return Arrow(t, kind, side, tr * 0.55 + pause + rush, wait=pause, rush=rush)
+    if kind == "spiral":
+        return Arrow(t, kind, side, max(1.6, tr * 1.5), rnd.choice([1, -1]), turns=rnd.choice([0.75, 1.0, 1.25]))
+    if kind == "rainbow":
+        final = rnd.choice(["white", "blue", "yellow"])
+        return Arrow(t, kind, (side - 2) % 8 if final == "yellow" else side, max(1.2, tr * 1.35), final=final)
+    return Arrow(t, kind, side, tr)
+
+
+def build_chart(level, song, boost=0):
+    """Pick the song's strongest notes, more of them as the level rises.
+
+    boost makes a boss's second round harder by that many levels."""
+    d = difficulty(level + boost)
+    rnd = random.Random(level * 101 + boost)
     slot = 30.0 / song["bpm"]                     # one eighth note
     st = song["strength"]
-    end = min(d["length"], song["length"] - 3) - 1.5
+    end = min(song["length"], BUILT_IN_LENGTH if song["length"] > 999 else 9999) - 4.5
     first = max(2.4, d["travel"] + 0.2)
     slots = [(i, song["offset"] + i * slot, st[i]) for i in range(len(st))]
-    slots = [s for s in slots if first <= s[1] <= end]
-    mean = sum(s[2] for s in slots) / max(1, len(slots))
+    slots = [q for q in slots if first <= q[1] <= end]
+    mean = sum(q[2] for q in slots) / max(1, len(slots))
     chosen = []
     win = 16                                      # two bars at a time
     gap = d["gap"] - 0.004
     for w in range(0, len(slots), win):
         part = slots[w:w + win]
-        energy = sum(s[2] for s in part) / len(part) / max(0.1, mean)
+        energy = sum(q[2] for q in part) / len(part) / max(0.1, mean)
         quota = max(1, round(d["rate"] * len(part) * slot * min(1.25, max(0.6, energy))))
         # downbeats get a bonus so easy levels sit on the pulse
-        order = sorted(part, key=lambda s: -(s[2] * (1.5 if s[0] % 4 == 0 else 1.25 if s[0] % 2 == 0 else 0.8)))
+        order = sorted(part, key=lambda q: -(q[2] * (1.5 if q[0] % 4 == 0 else 1.25 if q[0] % 2 == 0 else 0.8)))
         got = []
-        for s in order:
+        for q in order:
             if len(got) >= quota:
                 break
-            if all(abs(s[1] - g[1]) >= gap for g in got) and (not chosen or s[1] - chosen[-1][1] >= gap):
-                got.append(s)
+            if all(abs(q[1] - g[1]) >= gap for g in got) and (not chosen or q[1] - chosen[-1][1] >= gap):
+                got.append(q)
         chosen += sorted(got)
-    room = max(0.2, d["gap"] * 1.1)               # specials need space either side
+    # Now and then one note becomes a rare arrow, with calm space cleared around it.
+    times, rare = [q[1] for q in chosen], {}
+    pool = [k for k, n in RARE.items() if level >= n]
+    newest = [k for k in pool if RARE[k] == level and not boost]
+    clear = max(0.4, d["gap"] * 0.98)
+    at = first + 7
+    while pool:
+        t = next((q for q in times if q >= at), None)
+        if t is None:
+            break
+        kind = newest.pop() if newest else rnd.choice(pool)   # show a new arrow early on
+        rare[t] = kind
+        tail = (slot * 4 if slot < 0.25 else slot * 2) if kind == "green" else 0
+        times = [q for q in times if q == t or q in rare or q <= t - clear or q >= t + tail + clear]
+        at = t + d["rare_every"] * rnd.uniform(0.8, 1.3)
+    room = max(0.17, gap)                         # specials need space either side
+    quick = slot / 2 if slot / 2 >= MIN_GAP else max(MIN_GAP, slot * 2 / 3)
     arrows, prev, move, left = [], UP, 2, 0
-    for i, (idx, t, _) in enumerate(chosen):
-        before = t - chosen[i - 1][1] if i else 9
-        after = chosen[i + 1][1] - t if i + 1 < len(chosen) else 9
-        kind = "white"
-        if before >= room and after >= room:
-            r = rnd.random()
+    for i, t in enumerate(times):
+        before = t - times[i - 1] if i else 9
+        after = times[i + 1] - t if i + 1 < len(times) else 9
+        kind = rare.get(t, "white")
+        if kind == "white" and before >= room and after >= room:
+            x = rnd.random() * (1 if min(before, after) >= 0.24 else 2.5)     # fewer in fast runs
             for k in ("yellow", "blue", "curved"):
-                if r < d[k]:
+                if x < d[k]:
                     kind = k
                     break
-                r -= d[k]
+                x -= d[k]
         if left <= 0:                             # short patterns: spin, flip, repeat, zigzag
             move = rnd.choice([2, -2, 4, 0, 2, -2]) if level > 1 else rnd.choice([2, -2, 2, 4])
             left = rnd.randrange(2, 5) if move else rnd.randrange(1, 3)
         left -= 1
-        side = (prev + move) % 8
-        prev = side
-        if kind == "curved":
-            turn = 0 if rnd.random() < d["curve_side"] else rnd.choice([1, -1])
-            arrows.append(Arrow(t, kind, (side + turn) % 8, d["travel"], rnd.choice([1, -1])))
-        else:
-            start = (side - 2) % 8 if kind == "yellow" else side
-            arrows.append(Arrow(t, kind, start, d["travel"]))
-        # rapid pairs: a 16th note later, but never under MIN_GAP
-        quick = max(MIN_GAP, slot / 2)
-        if kind == "white" and after >= quick + room and rnd.random() < d["doubles"]:
+        prev = side = (prev + move) % 8
+        arrows.append(make_arrow(t, kind, side, d, slot * 2, rnd))
+        # rapid pairs: a fraction of a beat later, but never under MIN_GAP
+        if kind == "white" and after >= quick + max(0.2, room) and rnd.random() < d["doubles"]:
             prev = (side + rnd.choice([2, -2])) % 8
             arrows.append(Arrow(t + quick, "white", prev, d["travel"]))
-    # curved / turning arrows need the most reaction time, so none may break the gap rule
-    arrows.sort(key=lambda a: a.t)
     return arrows
-
 
 # ================================================================== SOUND ===
 class Sound:
@@ -539,6 +1052,10 @@ class Sound:
             print("Sound problem:", e)
         self.playing, self.t0, self.last, self.held = None, None, -1, None
         self.found = {k: self.find(v[0]) for k, v in SONGS.items()}
+        self.length = {}
+        for k in SONGS:
+            with open(os.path.join(ASSETS, k + ".json")) as f:
+                self.length[k] = json.load(f)["length"]
         self.volume()
 
     @staticmethod
@@ -632,6 +1149,7 @@ class Sound:
 # ================================================================== INPUT ===
 KEYS = {pygame.K_UP: UP, pygame.K_w: UP, pygame.K_DOWN: DOWN, pygame.K_s: DOWN,
         pygame.K_LEFT: LEFT, pygame.K_a: LEFT, pygame.K_RIGHT: RIGHT, pygame.K_d: RIGHT}
+WASD = (pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d)
 OK = (pygame.K_z, pygame.K_RETURN, pygame.K_SPACE)
 BACK = (pygame.K_x, pygame.K_ESCAPE)
 CODE_KEYS = {pygame.K_a: "a", pygame.K_d: "d", pygame.K_m: "m", pygame.K_i: "i", pygame.K_n: "n"}
@@ -669,6 +1187,21 @@ class Shield:
         self.ang += diff * min(1, dt * 38)
 
 
+class Side:
+    """One lantern: a solo player, or half of a duet."""
+
+    def __init__(self, cx, hp, arrows):
+        self.cx, self.hp, self.hp_show, self.shield = cx, hp, hp, Shield()
+        self.queue = sorted(arrows, key=lambda a: a.t - a.travel)      # in the order they are fired
+        self.total, self.live, self.dead = len(arrows), [], False
+        self.score = self.combo = self.maxcombo = self.perfect = self.good = self.miss = 0
+        self.hurt = self.flash = 0.0
+
+    def accuracy(self):
+        n = self.perfect + self.good + self.miss
+        return 100 * (self.perfect + self.good) / n if n else 0
+
+
 # =================================================================== GAME ===
 class Game:
     def __init__(self):
@@ -682,12 +1215,12 @@ class Game:
         except pygame.error:
             self.scr = pygame.display.set_mode((W, H), flags)
         self.view = pygame.Surface((W, H))
-        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False, "hp": BASE_HP}
-        self.best, self.level = {}, 1
+        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False, "hp": BASE_HP, "mode": "normal"}
+        self.best, self.old_best, self.level = {}, {}, 1
         self.load_save()
         ART = Art()
         self.snd = Sound(self.opts)
-        self.t, self.shake, self.wipe = 0.0, 0.0, 0.0
+        self.t, self.shake, self.wipe, self.page = 0.0, 0.0, 0.0, 0
         self.tutorial, self.after, self.code = False, None, ""
         self.parts, self.rings, self.pops = [], [], []
         self.leaves = [[random.uniform(0, W), random.uniform(0, 250), random.uniform(20, 60), random.uniform(0, 6)] for _ in range(26)]
@@ -706,6 +1239,11 @@ class Game:
                 continue
             if opts.get("hp") not in HP_CHOICES:
                 opts["hp"] = BASE_HP
+            if opts.get("mode") not in MODES:
+                opts["mode"] = "normal"
+            self.old_best = data.get("old_best", {})
+            if data.get("version", 1) < 2:     # the first ten levels were different songs and lengths
+                self.old_best, best, level = best, {}, 1
             self.opts.update(opts)
             self.best, self.level = best, level
             if path != SAVE:
@@ -717,7 +1255,8 @@ class Game:
         try:
             os.makedirs(os.path.dirname(SAVE), exist_ok=True)
             with open(SAVE + ".tmp", "w", encoding="utf-8") as f:
-                json.dump({"opts": self.opts, "best": self.best, "level": self.level}, f)
+                json.dump({"version": 2, "opts": self.opts, "best": self.best, "level": self.level,
+                           "old_best": self.old_best}, f)
             if os.path.exists(SAVE):
                 os.replace(SAVE, SAVE + ".bak")
             os.replace(SAVE + ".tmp", SAVE)
@@ -726,7 +1265,7 @@ class Game:
 
     def go(self, state):
         self.state, self.sel, self.st, self.typed = state, 0, 0.0, 0
-        self.wipe = 1.0
+        self.wipe, self.page = 1.0, 0
         if state in ("title", "levels", "help", "options", "admin"):
             self.snd.menu()
         if state == "levels":
@@ -739,9 +1278,9 @@ class Game:
             v = random.uniform(0.3, 1) * speed
             self.parts.append([x, y, math.cos(a) * v, math.sin(a) * v, random.uniform(0.2, 0.5), col])
 
-    def pop(self, msg, y, col, life=0.5):
+    def pop(self, msg, y, col, life=0.5, x=CX):
         """Show a hit message, replacing the last one in the same place."""
-        self.pops = [p for p in self.pops if p[2] != y] + [[msg, CX, y, col, life]]
+        self.pops = [p for p in self.pops if (p[1], p[2]) != (x, y)] + [[msg, x, y, col, life]]
 
     def effects(self, dt):
         for p in self.parts:
@@ -781,8 +1320,9 @@ class Game:
 
     # -------------------------------------------------------------- events
     def event(self, e):
-        if e.type == pygame.KEYUP and e.key in KEYS and self.state in ("play", "pause"):
-            self.shield.up(KEYS[e.key], self.snd.now())
+        if e.type == pygame.KEYUP and e.key in KEYS and self.state == "play":
+            p, d = self.turner(e.key)
+            p.shield.up(d, self.now())
             return
         if e.type != pygame.KEYDOWN:
             return
@@ -791,6 +1331,19 @@ class Game:
             pygame.display.toggle_fullscreen()
             return
         getattr(self, "key_" + self.state)(k)
+
+    def turner(self, k):
+        """Which player a key belongs to, and which way it turns them."""
+        d = KEYS[k]
+        if self.mode == "mirror" and d in (LEFT, RIGHT):
+            d = (d + 4) % 8
+        return self.sides[1 if len(self.sides) == 2 and k not in WASD else 0], d
+
+    def cycle_mode(self, step=1):
+        self.opts["mode"] = MODES[(MODES.index(self.opts["mode"]) + step) % len(MODES)]
+        self.typed = self.st
+        self.save()
+        self.snd.play("flip")
 
     def pick(self, k, n, step=1):
         """Move a menu cursor; returns True on confirm."""
@@ -818,29 +1371,39 @@ class Game:
             self.go("admin")
             self.sel = HP_CHOICES.index(self.opts["hp"])
             return
-        if self.pick(k, 6):
-            if self.sel == 5:
+        if self.sel == 1 and KEYS.get(k) in (LEFT, RIGHT):
+            self.cycle_mode(1 if KEYS[k] == RIGHT else -1)
+            return
+        if self.pick(k, 7):
+            if self.sel == 6:
                 pygame.event.post(pygame.event.Event(pygame.QUIT))
             elif self.sel == 0:
                 self.begin(self.level)
             elif self.sel == 1:
+                self.cycle_mode()
+            elif self.sel == 2:
                 self.start_tutorial()
             else:
-                self.go(("levels", "help", "options")[self.sel - 2])
+                self.go(("levels", "help", "options")[self.sel - 3])
 
     def key_levels(self, k):
         if self.back(k):
             return
         d = KEYS.get(k)
         if d in (LEFT, RIGHT, UP, DOWN):
-            self.sel = (self.sel + {LEFT: -1, RIGHT: 1, UP: -5, DOWN: 5}[d]) % MAX_LEVEL
+            self.sel = (self.sel + {LEFT: -1, RIGHT: 1, UP: -10, DOWN: 10}[d]) % MAX_LEVEL
             self.snd.play("move")
         elif k in OK:
             self.snd.play("ok")
             self.begin(self.sel + 1)
+        elif k == pygame.K_TAB:
+            self.cycle_mode()
 
     def key_help(self, k):
-        if k in OK or k in BACK:
+        if KEYS.get(k) in (LEFT, RIGHT):
+            self.sel = 1 - self.sel
+            self.snd.play("move")
+        elif k in OK or k in BACK:
             self.snd.play("back")
             self.go("title")
 
@@ -892,13 +1455,19 @@ class Game:
         self.snd.fade(400)
         self.go("talk")
 
+    def talk_text(self):
+        """Page 0 is the briefing, page 1 is what they say."""
+        return FOES[self.level][2 + self.page]
+
     def key_talk(self, k):
-        msg = TALK[self.level]
         if k in BACK:
             self.go("levels")
         elif k in OK:
-            if self.st * 34 < len(msg):
+            if self.st * 40 < len(self.talk_text()):
                 self.st = 99.0
+            elif self.page == 0:
+                self.page, self.st, self.typed = 1, 0.0, 0
+                self.snd.play("move")
             else:
                 self.start_level()
 
@@ -910,8 +1479,9 @@ class Game:
         self.song, self.song_name = {"bpm": 84.0, "offset": 0.0, "length": 9999}, ""
         if self.snd.on:
             pygame.mixer.music.load(os.path.join(ASSETS, "menu.ogg"))
-        self.d = dict(difficulty(1), damage=0, travel=2.3)
-        self.end, self.arrows = 1e9, []
+        self.d = dict(difficulty(1), damage=0, travel=2.3, curve_side=0.5)
+        self.end = 1e9
+        self.round = self.rounds = 1
         self.reset_run()
         self.lesson, self.count, self.shown, self.tip, self.rest = 0, 0, 0, "", 0.0
         self.next_t = 0.0
@@ -928,75 +1498,85 @@ class Game:
 
     def teach(self, dt, now):
         """Feed arrows on the beat until the lesson's goal is reached."""
+        p = self.sides[0]
         if self.rest > 0:
             self.rest -= dt
             if self.rest <= 0:
-                self.lesson, self.count, self.shown, self.tip = self.lesson + 1, 0, 0, ""
-                if self.lesson >= len(LESSONS):
-                    self.leave_tutorial()
+                self.next_lesson()
             return
         _, _, kinds, goal, beats = LESSONS[self.lesson]
         beat = 60 / self.song["bpm"]
-        travel = self.d["travel"]
         if self.count >= goal:
-            self.live, self.queue, self.rest = [], [], 1.8
+            p.live, p.queue, self.rest = [], [], 1.8
             self.snd.play("win")
             self.burst(CX, CY, AMBER, 30, 130)
             return
-        if self.next_t < now + travel:
-            self.next_t = math.ceil((now + travel + 0.1) / beat) * beat
-        if len(self.queue) < 2:
-            kind = kinds[self.shown % len(kinds)] if len(kinds) == 1 else random.choice(kinds)
+        if len(p.queue) < 2:
+            kind = kinds[0] if len(kinds) == 1 else random.choice(kinds)
             side = (LEFT, UP, RIGHT, DOWN)[self.shown % 4] if self.shown < 4 else random.choice((LEFT, UP, RIGHT, DOWN))
-            if kind == "curved" and (self.shown % 2 == 0 if len(kinds) == 1 else random.random() < 0.5):
-                side = (side + 1) % 8      # corner; the others end on a straight side
-            self.queue.append(Arrow(self.next_t, kind, side, travel, random.choice((1, -1))))
+            a = make_arrow(self.next_t, kind, side, self.d, beat, random)
+            late = now + a.travel + 0.1 - a.t
+            if late > 0:                   # not enough time to fly in: wait for a later beat
+                self.next_t += math.ceil(late / beat) * beat
+                a.t = self.next_t
+            p.queue.append(a)
             self.shown += 1
             self.next_t += beat * beats
+
+    def next_lesson(self):
+        p = self.sides[0]
+        p.live, p.queue, self.rest = [], [], 0.0
+        self.lesson, self.count, self.shown, self.tip = self.lesson + 1, 0, 0, ""
+        if self.lesson >= len(LESSONS):
+            self.leave_tutorial()
 
     def start_level(self):
         if self.tutorial:
             self.start_tutorial(self.after)
             return
         self.go("play")
-        key = "hopes" if self.level < SONG_SWITCH else "glamour"
-        self.song, self.song_name = self.snd.load(key)
+        self.song, self.song_name = self.snd.load(song_key(self.level))
         self.d = difficulty(self.level)
-        self.end = min(self.d["length"], self.song["length"] - 1)
-        self.arrows = build_chart(self.level, self.song)
+        loop = self.song["length"] > 999
+        self.end = (BUILT_IN_LENGTH if loop else self.song["length"]) - 1
+        self.round, self.rounds = 1, 2 if self.level in BOSSES else 1
         self.reset_run()
-        self.snd.start(1.2, self.song["length"] > 999)
+        self.snd.start(1.2, loop)
 
     def reset_run(self):
-        self.total, self.live = len(self.arrows), []
-        self.queue = list(self.arrows)
-        self.shield = Shield()
         hp = BASE_HP if self.tutorial else self.opts["hp"]
+        self.mode = "normal" if self.tutorial else self.opts["mode"]
         self.endless = self.tutorial or hp == 0
         self.admin = not self.tutorial and hp != BASE_HP
         self.maxhp = hp or BASE_HP
-        self.hp = self.hp_show = self.maxhp
-        self.score = self.combo = self.maxcombo = self.perfect = self.good = self.miss = 0
-        self.hurt = self.flash = self.beat = 0.0
-        self.aim = self.aim_to = 0.0
+        spots = (120, 360) if self.mode == "duet" else (CX,)
+        # the same chart for both players, so a duet is fair
+        self.sides = [Side(x, self.maxhp, [] if self.tutorial else build_chart(self.level, self.song)) for x in spots]
+        self.beat = self.aim = self.aim_to = self.over_in = 0.0
         self.ending = False
         self.parts, self.rings, self.pops = [], [], []
 
     def key_play(self, k):
         if k in KEYS:
-            self.shield.down(KEYS[k], self.now())
+            p, d = self.turner(k)
+            p.shield.down(d, self.now())
         elif k in BACK:
             self.snd.pause(True)
             self.state, self.sel = "pause", 0
 
+    def pause_items(self):
+        return ("RESUME", "RESTART", "NEXT LESSON", "SKIP TUTORIAL") if self.tutorial else ("RESUME", "RESTART", "LEVELS")
+
     def key_pause(self, k):
-        if k in KEYS:                      # keep held keys honest while paused
-            self.shield.down(KEYS[k], -9)
-        hit = self.pick(k, 3)
-        if k in BACK or (hit and self.sel == 0):
+        hit = self.pick(k, len(self.pause_items()))
+        if k in BACK or (hit and self.sel in (0, 2) and (self.sel == 0 or self.tutorial)):
+            skip = hit and self.sel == 2
             self.state = "play"
-            self.shield.held = []
+            for p in self.sides:
+                p.shield.held = []
             self.snd.pause(False)
+            if skip:
+                self.next_lesson()
         elif hit and self.sel == 1:
             self.start_level()
         elif hit and self.tutorial:
@@ -1038,99 +1618,186 @@ class Game:
             self.teach(dt, now)
             if not self.tutorial:
                 return
-        while self.queue and self.queue[0].t - self.queue[0].travel <= now:
-            a = self.queue.pop(0)
-            self.live.append(a)
-            self.aim_to = ang8(a.start)
-        nxt = self.live[0] if self.live else None
-        self.shield.update(now, dt, nxt is not None and nxt.need % 2 == 1)
-        for a in self.live:
-            if now < a.t - self.EARLY:
-                break
-            # Exact match only: a corner never covers the two sides next to it.
-            if self.shield.face == a.need and (a is nxt or now >= a.t):
-                a.ok = True
-            if now >= a.t and a.ok:
-                self.blocked(a, now)
-            elif now > a.t + self.LATE:
-                self.struck(a)
-        self.live = [a for a in self.live if a.state == "fly"]
+        for p in self.sides:
+            self.update_side(p, dt, now)
         beat = 60 / self.song["bpm"]
         self.beat = max(0, 1 - ((now - self.song["offset"]) % beat) / beat * 2.2) if now > 0 else 0
         diff = (self.aim_to - self.aim + math.pi) % (2 * math.pi) - math.pi
         self.aim += diff * min(1, dt * 12)
-        self.hurt, self.flash = max(0, self.hurt - dt), max(0, self.flash - dt * 6)
-        self.hp_show += (self.hp - self.hp_show) * min(1, dt * 9)
-        if self.hp <= 0:
-            self.snd.fade(300)
-            self.snd.play("dead")
-            self.burst(CX, CY, AMBER, 40, 140)
-            self.go("over")
+        if any(p.dead for p in self.sides):
+            if self.mode != "duet":
+                self.snd.fade(300)
+                self.go("over")
+                return
+            if self.over_in <= 0:          # let the other player see it happen
+                self.over_in = 1.6
+                self.snd.fade(1300)
+            self.over_in -= dt
+            if self.over_in <= 0:
+                self.finish_duet()
         elif now > self.end - 1.4 and not self.ending:
             self.ending = True
             self.snd.fade(1300)
-        elif now > self.end and not self.live and not self.queue:
-            self.finish()
+        elif now > self.end and not any(p.live or p.queue for p in self.sides):
+            if self.round < self.rounds:
+                self.second_round()
+            elif self.mode == "duet":
+                self.finish_duet()
+            else:
+                self.finish()
 
-    def blocked(self, a, now):
+    ROUND_LEAD = 5.0
+
+    def second_round(self):
+        """The boss gets back up: the song again from the top, but harder."""
+        self.round, self.ending = 2, False
+        for p in self.sides:
+            chart = build_chart(self.level, self.song, BOSSES[self.level])
+            p.queue = sorted(chart, key=lambda a: a.t - a.travel)
+            p.total += len(chart)
+            if not self.endless:
+                p.hp = min(self.maxhp, p.hp + self.maxhp // 2)     # a breath before the storm
+        self.song, self.song_name = self.snd.load(song_key(self.level))
+        self.snd.start(self.ROUND_LEAD, self.song["length"] > 999)
+        self.snd.play("dead")
+        self.snd.play("heal")
+        self.shake = 6.0 if self.opts["shake"] else 0
+        x, y = (240, 44) if len(self.sides) == 2 else (62, 128)
+        self.burst(x, y, AMBER, 60, 200)
+        self.wipe = 1.0
+
+    def update_side(self, p, dt, now):
+        p.hurt, p.flash = max(0, p.hurt - dt), max(0, p.flash - dt * 6)
+        p.hp_show += (p.hp - p.hp_show) * min(1, dt * 9)
+        if p.dead or self.over_in > 0:
+            return
+        fired = False
+        while p.queue and p.queue[0].t - p.queue[0].travel <= now:
+            a = p.queue.pop(0)
+            p.live.append(a)
+            self.aim_to, fired = ang8(a.start), True
+        if fired:                          # fast arrows can overtake, so sort by landing time
+            p.live.sort(key=lambda a: a.t)
+        nxt = p.live[0] if p.live else None
+        p.shield.update(now, dt, nxt is not None and nxt.need % 2 == 1)
+        face = p.shield.face
+        for a in p.live:
+            if a.state == "hold":          # a green tail: keep the shield there
+                if face != a.need:
+                    a.slip += dt
+                if a.slip > 0.22:
+                    self.struck(p, a)
+                elif now >= a.t + a.hold:
+                    self.blocked(p, a)
+                continue
+            if now < a.t - self.EARLY:
+                break
+            # Exact match only: a corner never covers the two sides next to it.
+            if face == a.need and (a is nxt or now >= a.t):
+                a.ok = True
+            if now >= a.t and a.ok:
+                a.sharp = abs(p.shield.pressed - a.t) < 0.08
+                if a.hold:
+                    a.state = "hold"
+                    self.snd.play("block")
+                else:
+                    self.blocked(p, a)
+            elif now > a.t + self.LATE:
+                self.struck(p, a)
+        p.live = [a for a in p.live if a.state != "done"]
+        if p.hp <= 0:
+            p.dead, p.live, p.queue = True, [], []
+            self.snd.play("dead")
+            self.burst(p.cx, CY, AMBER, 40, 140)
+
+    def blocked(self, p, a):
         a.state = "done"
-        sharp = abs(self.shield.pressed - a.t) < 0.08
-        self.combo += 1
-        self.maxcombo = max(self.maxcombo, self.combo)
-        mult = min(4, 1 + self.combo // 25)
-        self.score += (100 if sharp else 60) * mult
-        x, y = a.pos(a.t)
-        if sharp:
-            self.perfect += 1
-            self.pop("PERFECT", CY - 48, AMBER)
-            self.rings.append([CX, CY, R_SHIELD, 1.0])
+        p.combo += 1
+        p.maxcombo = max(p.maxcombo, p.combo)
+        mult = min(4, 1 + p.combo // 25)
+        p.score += (100 if a.sharp else 60) * mult * (2 if a.kind in RARE else 1)
+        x, y = a.pos(a.t, p.cx)
+        if a.sharp:
+            p.perfect += 1
+            self.pop("PERFECT", CY - 48, AMBER, 0.5, p.cx)
+            self.rings.append([p.cx, CY, R_SHIELD, 1.0])
         else:
-            self.good += 1
-            self.pop("GOOD", CY - 48, CREAM, 0.4)
-        self.snd.play("perfect" if sharp else "block")
-        self.burst(x, y, A_COL[a.kind][0], 12 if sharp else 7, 100, ang8(a.dir))
-        self.flash = 1.0
+            p.good += 1
+            self.pop("GOOD", CY - 48, CREAM, 0.4, p.cx)
+        self.snd.play("perfect" if a.sharp else "block")
+        self.burst(x, y, A_COL[a.kind][1 if a.kind == "black" else 0], 12 if a.sharp else 7, 100, ang8(a.dir))
+        p.flash = 1.0
         if self.tutorial:
-            self.count, self.tip = self.count + 1, "GREAT! RIGHT ON THE BEAT." if sharp else "BLOCKED!"
-        if self.combo % 20 == 0 and self.hp < self.maxhp:
-            self.hp = min(self.maxhp, self.hp + 2)
+            self.count, self.tip = self.count + 1, "GREAT! RIGHT ON THE BEAT." if a.sharp else "BLOCKED!"
+        heal = (4 if a.kind == "gold" else 0) + (2 if p.combo % 20 == 0 else 0)
+        if heal and (p.hp < self.maxhp or a.kind == "gold"):
+            p.hp = min(self.maxhp, p.hp + heal)
             self.snd.play("heal")
-            self.pop("+2 FLAME", CY + 40, TEAL)
+            self.pop("+%d FLAME" % heal, CY + 40, TEAL, 0.7, p.cx)
 
-    def struck(self, a):
+    def struck(self, p, a):
         a.state = "done"
-        self.miss += 1
-        self.combo = 0
+        if a.kind == "gold":               # a missed gift, not a hit
+            self.pop("TOO QUICK", CY - 48, DIM, 0.5, p.cx)
+            if self.tutorial:
+                self.tip = OOPS["gold"]
+            return
+        p.miss += 1
+        p.combo = 0
         if not self.endless:
-            self.hp = max(0, self.hp - self.d["damage"])
-        self.hurt = 0.35
+            p.hp = max(0, p.hp - self.d["damage"])
+        p.hurt = 0.35
         self.shake = 4.0 if self.opts["shake"] else 0
         self.snd.play("hurt")
-        self.burst(CX, CY, EMBER, 16, 120)
-        self.pop("MISS", CY - 48, (255, 90, 90))
+        self.burst(p.cx, CY, EMBER, 16, 120)
+        self.pop("MISS", CY - 48, (255, 90, 90), 0.5, p.cx)
         if self.tutorial:
             if a.kind == "curved" and a.need % 2 == 0:
                 self.tip = "OOPS! THAT ONE ENDED ON A STRAIGHT SIDE."
-            elif a.kind != "curved" and self.shield.face % 2:
+            elif a.kind != "curved" and p.shield.face % 2:
                 self.tip = "OOPS! CORNERS ONLY BLOCK CURVED ARROWS."
             else:
                 self.tip = OOPS[a.kind]
 
-    def accuracy(self):
-        n = self.perfect + self.good + self.miss
-        return 100 * (self.perfect + self.good) / n if n else 0
+    def best_key(self, n):
+        return ("M" if self.opts["mode"] == "mirror" else "") + str(n)
 
     def finish(self):
-        acc = self.accuracy()
-        sharp = self.perfect / max(1, self.total)
+        p = self.sides[0]
+        acc = p.accuracy()
+        sharp = p.perfect / max(1, p.total)
         self.rank = "S" if acc >= 99.5 and sharp > 0.5 else "A" if acc >= 97 else "B" if acc >= 90 else "C" if acc >= 80 else "D"
-        old = self.best.get(str(self.level))
-        self.record = not self.admin and (not old or self.score > old[0])
+        old = self.best.get(self.best_key(self.level))
+        self.record = not self.admin and (not old or p.score > old[0])
         if self.record:
-            self.best[str(self.level)] = [self.score, self.rank]
+            self.best[self.best_key(self.level)] = [p.score, self.rank]
         self.save()
         self.go("result")
         self.snd.play("win")
+
+    def finish_duet(self):
+        """Last flame standing wins; then more HP; then the higher score."""
+        a, b = self.sides
+        if a.dead != b.dead:
+            self.winner, self.why = (1 if a.dead else 0), "THE OTHER LIGHT WENT OUT"
+        elif a.hp != b.hp:
+            self.winner, self.why = (0 if a.hp > b.hp else 1), "MORE FLAME LEFT AT THE END"
+        elif a.score != b.score:
+            self.winner, self.why = (0 if a.score > b.score else 1), "SAME FLAME, HIGHER SCORE"
+        else:
+            self.winner, self.why = None, "EXACTLY EVEN. HOW?!"
+        self.go("duel")
+        self.snd.play("win")
+
+    def key_duel(self, k):
+        if self.st > 0.8:
+            if self.pick(k, 2):
+                if self.sel == 0:
+                    self.start_level()
+                else:
+                    self.go("levels")
+            elif k in BACK:
+                self.go("levels")
 
     # -------------------------------------------------------------- update
     def update(self, dt):
@@ -1143,8 +1810,8 @@ class Game:
         if self.state == "play":
             self.update_play(dt)
         elif self.state == "talk":
-            n = int(self.st * 34)
-            if n > self.typed and n <= len(TALK[self.level]):
+            n = int(self.st * 40)
+            if self.page == 1 and n > self.typed and n <= len(self.talk_text()):
                 self.typed = n + 1
                 self.snd.play("talk")
 
@@ -1184,18 +1851,18 @@ class Game:
         self.logo(s, 218, 26)
         text(s, "KEEP THE LITTLE LIGHT LIT", 240, 74, CREAM, 1, "c")
         panel(s, 168, 94, 144, 98)
-        for i, item in enumerate(("PLAY", "TUTORIAL", "LEVELS", "HOW TO PLAY", "OPTIONS", "QUIT")):
+        for i, item in enumerate(("PLAY", "MODE", "TUTORIAL", "LEVELS", "HOW TO PLAY", "OPTIONS", "QUIT")):
             on = i == self.sel
-            label = "PLAY LEVEL %d" % self.level if i == 0 else item
-            text(s, label, 200, 104 + i * 14, AMBER if on else CREAM)
+            label = "PLAY LEVEL %d" % self.level if i == 0 else "MODE: < %s >" % self.opts["mode"] if i == 1 else item
+            text(s, label, 200, 102 + i * 12, AMBER if on else CREAM)
             if on:
-                self.cursor(s, 183, 104 + i * 14)
+                self.cursor(s, 183, 102 + i * 12)
         draw_hero(s, 384, 206, self.t)
         draw_shield(s, 384, 206, self.t * 0.9)
         panel(s, 96, 204, 236, 38)
-        note = ("THE WIND IS PICKING UP. READY?", "PRACTISE EVERY ARROW. YOUR FLAME CANNOT GO OUT.",
-                "TEN STORMS. NONE OF THEM GENTLE FOR LONG.",
-                "FOUR KINDS OF ARROW. ONE SMALL SHIELD.", "SOUND, TIMING AND SCREEN SHAKE.",
+        note = ("THE WIND IS PICKING UP. READY?", MODE_INFO[self.opts["mode"]], "PRACTISE EVERY ARROW. YOUR FLAME CANNOT GO OUT.",
+                "TWENTY FOES, EACH ONE A WHOLE SONG. TWO BOSSES.",
+                "NINE KINDS OF ARROW. ONE SMALL SHIELD.", "SOUND, TIMING AND SCREEN SHAKE.",
                 "THE LANTERN WILL BE HERE WHEN YOU RETURN.")[self.sel]
         shown = note[:int((self.st - self.typed) * 40)]
         for i, ln in enumerate(wrap(shown, 36) if shown else []):
@@ -1205,34 +1872,45 @@ class Game:
     def draw_levels(self, s):
         n = self.sel + 1
         self.backdrop(s, self.sky_of(n))
-        text(s, "CHOOSE A STORM", 240, 18, AMBER, 2, "c")
+        text(s, "CHOOSE A STORM", 240, 12, AMBER, 2, "c")
         for i in range(MAX_LEVEL):
-            x, y = 42 + (i % 5) * 80, 48 + (i // 5) * 58
-            on = i == self.sel
+            x, y, on = 41 + (i % 10) * 40, 46 + (i // 10) * 52, i == self.sel
+            if i % 10 == 0:
+                key = song_key(i + 1)
+                ok = self.snd.found[key] and self.opts["songs"]
+                text(s, SONGS[key][1] if ok else "BUILT-IN TUNE", x, y - 10, CREAM)
             yy = y - (2 if on else 0)
-            panel(s, x, yy, 74, 50, AMBER if on else DIM)
-            text(s, str(i + 1), x + 37, yy + 11, AMBER if on else CREAM, 2, "c")
-            b = self.best.get(str(i + 1))
-            text(s, "RANK " + b[1] if b else "- - -", x + 37, yy + 34, TEAL if b else DIM, 1, "c")
-        d = difficulty(n)
-        panel(s, 42, 170, 394, 72)
-        text(s, NAMES[n], 54, 181, AMBER, 1)
-        key = "hopes" if n < SONG_SWITCH else "glamour"
+            panel(s, x, yy, 38, 36, AMBER if on else EMBER if i + 1 in BOSSES else DIM)
+            text(s, str(i + 1), x + 19, yy + 8, AMBER if on else CREAM, 2 if i < 9 else 1, "c")
+            b = self.best.get(self.best_key(i + 1))
+            text(s, b[1] if b else "-", x + 19, yy + 25, TEAL if b else DIM, 1, "c")
+        d, key = difficulty(n), song_key(n)
+        panel(s, 41, 144, 398, 98)
+        text(s, "%d. %s" % (n, NAMES[n]), 53, 153, AMBER)
+        text(s, ("BOSS: " if n in BOSSES else "VS ") + FOES[n][0], 53, 166, EMBER if n in BOSSES else CREAM)
         ok = self.snd.found[key] and self.opts["songs"]
-        text(s, "SONG: " + (SONGS[key][1] if ok else "BUILT-IN TUNE"), 54, 195, CREAM)
-        text(s, "LENGTH %d:%02d" % divmod(d["length"], 60), 54, 209)
-        text(s, "SPEED", 54, 223)
-        for i in range(10):
-            s.fill(EMBER if i < n else (50, 44, 74), (90 + i * 8, 223, 6, 7))
-        text(s, "ARROWS", 290, 181, DIM)
-        for i, k in enumerate(("white", "yellow", "blue", "curved")):
-            if k == "white" or d[k]:
-                draw_arrow(s, 310 + i * 32, 206, 0, k)
-        b = self.best.get(str(n))
-        text(s, "BEST %d" % b[0] if b else "NOT CLEARED YET", 290, 223, CREAM if b else DIM)
-        text(s, "Z START   X BACK", 240, 254, DIM, 1, "c")
+        secs = int(self.snd.length[key] if ok else BUILT_IN_LENGTH) * (2 if n in BOSSES else 1)
+        text(s, "LENGTH %d:%02d  %s" % (*divmod(secs, 60), "SONG X2!" if n in BOSSES else "FULL SONG"), 53, 179)
+        text(s, "SPEED", 53, 192)
+        for i in range(MAX_LEVEL):
+            s.fill(EMBER if i < n else (50, 44, 74), (89 + i * 6, 192, 5, 7))
+        text(s, "MODE: %s" % self.opts["mode"], 53, 207, TEAL)
+        b = self.best.get(self.best_key(n))
+        text(s, "WASD VS ARROW KEYS" if self.opts["mode"] == "duet" else "BEST %d" % b[0] if b else "NOT CLEARED YET", 53, 221, CREAM if b else DIM)
+        text(s, "ARROWS", 262, 155, DIM)
+        for i, k in enumerate(MAIN):
+            if n >= MAIN[k]:
+                draw_arrow(s, 282 + i * 32, 178, 0, k)
+        text(s, "SOMETIMES", 262, 197, DIM)
+        for i, k in enumerate(RARE):
+            if n >= RARE[k]:
+                draw_arrow(s, 282 + i * 32, 220, 0, k, 1.0, k == "rainbow")
+        text(s, "Z START   TAB CHANGE MODE   X BACK", 240, 254, DIM, 1, "c")
 
     def draw_help(self, s):
+        if self.sel == 1:
+            self.draw_help_rare(s)
+            return
         self.backdrop(s, 1)
         text(s, "HOW TO PLAY", 240, 10, AMBER, 2, "c")
         text(s, "TURN THE SHIELD WITH ARROWS OR WASD. LAND IT ON THE BEAT!", 240, 30, CREAM, 1, "c")
@@ -1260,7 +1938,30 @@ class Game:
             text(s, name, x + 106, y + 14, A_COL[k][0])
             for j, ln in enumerate(wrap(desc, 19)):
                 text(s, ln, x + 106, y + 30 + j * 11)
-        text(s, "PRESS RIGHT AS IT LANDS = PERFECT.  20 COMBO HEALS.   X BACK", 240, 254, DIM, 1, "c")
+        text(s, "PRESS RIGHT AS IT LANDS = PERFECT.   > RARE ARROWS   X BACK", 240, 254, DIM, 1, "c")
+
+    def draw_help_rare(self, s):
+        self.backdrop(s, 1)
+        text(s, "RARE ARROWS", 240, 10, AMBER, 2, "c")
+        text(s, "THESE ONLY SHOW UP NOW AND THEN.", 240, 30, CREAM, 1, "c")
+        info = (("green", "GREEN", "A LONG TAIL. KEEP THE SHIELD THERE UNTIL IT ENDS."),
+                ("gold", "GOLD", "FAST! BLOCK IT TO HEAL 4. A MISS DOES NOT HURT."),
+                ("black", "BLACK", "STOPS, WAITS, THEN RUSHES IN. FACE ITS SIDE."),
+                ("spiral", "SPIRAL", "CIRCLES YOU FIRST. WATCH WHERE IT TURNS IN."),
+                ("rainbow", "RAINBOW", "CHANGES COLOUR. FOLLOW THE RULE OF THE LAST ONE."))
+        for i, (k, name, desc) in enumerate(info):
+            y = 44 + i * 41
+            col = A_COL[k][1] if k != "rainbow" else A_COL[("yellow", "blue", "curved")[int(self.t * 3) % 3]][0]
+            panel(s, 20, y, 440, 37, col)
+            look = ("yellow", "blue", "white")[int(self.t * 4) % 3] if k == "rainbow" else k
+            if k == "green":
+                s.fill(A_COL[k][1], (30, y + 16, 24, 5))
+                s.fill(A_COL[k][0], (30, y + 18, 24, 1))
+            draw_arrow(s, 66 + math.sin(self.t * 3 + i) * 2, y + 18, 0, look, 1.0, k == "rainbow")
+            text(s, name, 88, y + 15, A_COL[k][1] if k == "black" else A_COL[k][0])
+            for j, ln in enumerate(wrap(desc, 50)):
+                text(s, ln, 146, y + 15 + j * 10)
+        text(s, "< MAIN ARROWS   X BACK", 240, 256, DIM, 1, "c")
 
     def draw_options(self, s):
         self.backdrop(s, 2)
@@ -1313,62 +2014,135 @@ class Game:
 
     @staticmethod
     def sky_of(n):
-        return 0 if n <= 2 else 1 if n <= 4 else 2 if n <= 7 else 3
+        return 0 if n <= 5 else 2 if n <= 10 else 1 if n <= 15 else 3
 
     def draw_talk(self, s):
-        self.backdrop(s, self.sky_of(self.level))
-        draw_vane(s, 240, 96, self.t, 0, self.t * 0.8)
-        text(s, "LEVEL %d - %s" % (self.level, NAMES[self.level]), 240, 16, AMBER, 1, "c")
-        panel(s, 60, 186, 360, 62)
-        msg = TALK[self.level]
-        n = int(self.st * 34)
-        text(s, "VANE", 74, 197, COPPER)
-        left = n                           # wrap the full line first so words never jump
-        for i, ln in enumerate(wrap(msg, 54)):
-            text(s, ln[:max(0, left)], 74, 211 + i * 12)
+        n, foe = self.level, FOES[self.level]
+        self.backdrop(s, self.sky_of(n))
+        draw_foe(s, n, 240, 104, self.t, 0, self.t * 0.8)
+        text(s, "LEVEL %d - %s" % (n, NAMES[n]), 240, 12, DIM, 1, "c")
+        text(s, foe[0], 240, 24, EMBER if n in BOSSES else AMBER, 2, "c")
+        text(s, foe[1], 240, 42, CREAM, 1, "c")
+        panel(s, 60, 186, 360, 66, EMBER if n in BOSSES else CREAM)
+        msg, left = self.talk_text(), int(self.st * 40)
+        text(s, "BRIEFING" if self.page == 0 else foe[0], 74, 196, TEAL if self.page == 0 else COPPER)
+        done = left > len(msg)
+        for i, ln in enumerate(wrap(msg, 54)):      # wrapped first, so words never jump
+            text(s, ln[:max(0, left)], 74, 210 + i * 12, CREAM)
             left -= len(ln) + 1
-        if n > len(msg) and self.t % 0.8 < 0.5:
-            text(s, "Z", 402, 235, AMBER)
+        if done and self.t % 0.8 < 0.5:
+            text(s, "Z", 402, 238, AMBER)
 
     def draw_play(self, s):
         now = self.now()
         sky = self.sky_of(self.level)
         self.backdrop(s, sky)
-        draw_vane(s, 62, 128, self.t, self.beat, self.aim)
-        # the ring: quiet enough that the arrows always win
-        pygame.draw.circle(s, mix(INK, SKIES[sky][0], 0.55), (CX, CY), SPAWN + 6)
-        pygame.draw.circle(s, mix(SKIES[sky][1], INK, 0.35 - self.beat * 0.3), (CX, CY), SPAWN + 6, 1)
-        for i in range(8):
-            a = ang8(i)
-            for r in range(36, SPAWN, 12 if i % 2 == 0 else 24):
-                x, y = polar(CX, CY, a, r)
-                s.fill(mix(SKIES[sky][1], INK, 0.25), (int(x), int(y), 2, 2) if i % 2 == 0 else (int(x), int(y), 1, 1))
-        pygame.draw.circle(s, mix(SKIES[sky][1], CREAM, self.beat * 0.4), (CX, CY), R_SHIELD + 4 + int(self.beat * 3), 1)
-        blue = any(a.kind == "blue" and a.t - now < 0.8 for a in self.live)
-        draw_hero(s, CX, CY, self.t, self.hurt)
-        if self.tutorial and self.live and self.t % 0.4 < 0.28:
-            # dotted ghost of where the shield should go
-            a = self.live[0]
-            for i in range(-3, 4):
-                x, y = polar(CX, CY, ang8(a.need) + i * 0.2, R_SHIELD + 7)
-                s.fill(A_COL[a.kind][0], (int(round(x)) - 1, int(round(y)) - 1, 2, 2))
-        draw_shield(s, CX, CY, self.shield.ang, self.flash, blue)
-        for a in reversed(self.live):
-            x, y = a.pos(now)
-            for g in (3, 2, 1):            # ghost trail
-                tx, ty = a.pos(now - g * 0.022)
-                s.fill(mix(INK, A_COL[a.kind][1], 1 - g * 0.22), (int(tx) - 1, int(ty) - 1, 3, 3))
-            if a is self.live[0]:          # the next arrow to land glows
-                glow(s, x, y, 11, mix(INK, A_COL[a.kind][1], 0.45))
-            draw_arrow(s, x, y, a.heading(now), a.kind)
+        duet = len(self.sides) == 2
+        foe = 1 if self.tutorial else self.level
+        if duet:
+            draw_foe(s, foe, 240, 44, self.t, self.beat, self.aim, False, self.round)
+        else:
+            draw_foe(s, foe, 62, 128, self.t, self.beat, self.aim, True, self.round)
+        for i, p in enumerate(self.sides):
+            self.draw_side(s, p, now, sky)
         self.draw_effects(s)
         if self.tutorial:
             self.lesson_box(s)
             return
-        self.hud(s, now)
-        if now < 1.6:
-            text(s, NAMES[self.level], CX, 62, AMBER, 2, "c")
-            text(s, "NOW PLAYING: " + self.song_name, CX, 84, CREAM, 1, "c")
+        if duet:
+            self.duet_hud(s, now)
+        else:
+            self.hud(s, now)
+        if self.mode == "mirror":
+            text(s, "MIRROR: LEFT AND RIGHT SWAPPED", CX, 6, TEAL, 1, "c")
+        if self.round == 2 and now < 0.4:
+            title, line = ROUND_TWO[self.level]
+            panel(s, 80, 86, 320, 84, EMBER)
+            text(s, title, CX, 98, AMBER, 2, "c")
+            for i, ln in enumerate(wrap(line, 48)):
+                text(s, ln, CX, 122 + i * 12, CREAM, 1, "c")
+            text(s, "ROUND 2: SAME SONG, HARDER.  +HALF FLAME", CX, 154, TEAL, 1, "c")
+        elif now < 1.6 and self.round == 1:
+            y = 104 if duet else 62
+            if duet:
+                panel(s, 110, 94, 260, 46)
+            text(s, NAMES[self.level], CX, y, AMBER, 2, "c")
+            text(s, "NOW PLAYING: " + self.song_name, CX, y + 21, CREAM, 1, "c")
+
+    def draw_side(self, s, p, now, sky):
+        """One arena: ring, lantern, shield and its arrows."""
+        cx = p.cx
+        # the ring: quiet enough that the arrows always win
+        pygame.draw.circle(s, mix(INK, SKIES[sky][0], 0.1 if p.dead else 0.55), (cx, CY), SPAWN + 6)
+        pygame.draw.circle(s, mix(SKIES[sky][1], INK, 0.35 - self.beat * 0.3), (cx, CY), SPAWN + 6, 1)
+        for i in range(8):
+            a = ang8(i)
+            for r in range(36, SPAWN, 12 if i % 2 == 0 else 24):
+                x, y = polar(cx, CY, a, r)
+                s.fill(mix(SKIES[sky][1], INK, 0.25), (int(x), int(y), 2, 2) if i % 2 == 0 else (int(x), int(y), 1, 1))
+        if p.dead:
+            draw_hero(s, cx, CY, self.t, lit=False)
+            text(s, "LIGHT OUT", cx, CY + 24, EMBER, 1, "c")
+            return
+        pygame.draw.circle(s, mix(SKIES[sky][1], CREAM, self.beat * 0.4), (cx, CY), R_SHIELD + 4 + int(self.beat * 3), 1)
+        blue = any(a.look(now) == "blue" and a.t - now < 0.8 for a in p.live)
+        draw_hero(s, cx, CY, self.t, p.hurt)
+        if self.tutorial and p.live and self.t % 0.4 < 0.28 and not p.live[0].shifting(now):
+            # dotted ghost of where the shield should go
+            a = p.live[0]
+            for i in range(-3, 4):
+                x, y = polar(cx, CY, ang8(a.need) + i * 0.2, R_SHIELD + 7)
+                c = A_COL[a.look(now)][1 if a.kind == "black" else 0]
+                s.fill(c, (int(round(x)) - 1, int(round(y)) - 1, 2, 2))
+        draw_shield(s, cx, CY, p.shield.ang, p.flash, blue)
+        for a in reversed(p.live):
+            kind = a.look(now)
+            light, dark = A_COL[kind]
+            if a.hold:                     # the green tail
+                near = 0 if a.state == "hold" else max(0, (a.t - now) / a.travel)
+                far = max(near, min(1, (a.t + a.hold - now) / a.travel))
+                ends = [polar(cx, CY, ang8(a.dir), lerp(R_SHIELD + 3, SPAWN, u)) for u in (near, far)]
+                ends = [(int(round(x)), int(round(y))) for x, y in ends]
+                if far > near:
+                    for c, w in ((INK, 9), (dark, 7), (light, 3 if a.state != "hold" else 5)):
+                        pygame.draw.lines(s, c, False, ends, w)
+                if a.state == "hold":
+                    glow(s, ends[0][0], ends[0][1], 12, mix(INK, light, 0.5))
+                    if a.slip > 0 and self.t % 0.1 < 0.05:
+                        text(s, "HOLD!", cx, CY - 48, light, 1, "c")
+                    continue
+            x, y = a.pos(now, cx)
+            if a.kind == "black" and a.rush < a.t - now < a.rush + a.wait:
+                left = a.t - now - a.rush
+                x += (int(self.t * 30) % 2) if left < a.wait * 0.6 else 0
+                if left < 0.2:             # it flashes just before it rushes
+                    glow(s, x, y, 14, mix(INK, CREAM, 0.5))
+            for g in (3, 2, 1):            # ghost trail
+                tx, ty = a.pos(now - g * 0.022, cx)
+                s.fill(mix(INK, dark, 1 - g * 0.22), (int(tx) - 1, int(ty) - 1, 3, 3))
+            if a is p.live[0] or a.kind == "gold":     # the next arrow to land glows
+                glow(s, x, y, 11, mix(INK, dark, 0.45))
+            draw_arrow(s, x, y, a.heading(now, cx), kind, 1.0, a.shifting(now))
+
+    def progress(self, now):
+        return (self.round - 1 + max(0, min(1, now / self.end))) / self.rounds
+
+    def duet_hud(self, s, now):
+        for i, p in enumerate(self.sides):
+            x = 8 if i == 0 else 292
+            text(s, ("P1 WASD", "P2 ARROWS")[i], 8 if i == 0 else 472, 6, P_COL[i], 1, "l" if i == 0 else "r")
+            text(s, "%d" % p.score, 8 if i == 0 else 472, 18, CREAM, 1, "l" if i == 0 else "r")
+            if p.combo > 4:
+                text(s, "%d COMBO" % p.combo, 8 if i == 0 else 472, 30, TEAL, 1, "l" if i == 0 else "r")
+            s.fill(INK, (x - 2, 257, 184, 11))
+            s.fill((60, 30, 52), (x, 259, 180, 7))
+            w = int(180 * p.hp_show / self.maxhp)
+            s.fill(CREAM, (x if i == 0 else x + 180 - w, 259, w, 7))
+            w = int(180 * p.hp / self.maxhp)
+            s.fill(P_COL[i], (x if i == 0 else x + 180 - w, 259, w, 7))
+            text(s, "ENDLESS" if self.endless else str(p.hp), 236 if i == 0 else 244, 246 if self.endless and i else 259, P_COL[i], 1, "r" if i == 0 else "l")
+        s.fill((50, 44, 74), (200, 2, 80, 3))
+        s.fill(TEAL, (200, 2, int(80 * self.progress(now)), 3))
 
     def lesson_box(self, s):
         name, advice, kinds, goal, _ = LESSONS[min(self.lesson, len(LESSONS) - 1)]
@@ -1392,30 +2166,31 @@ class Game:
             text(s, "DOTS SHOW WHERE THE SHIELD GOES", CX, 6, CREAM, 1, "c")
 
     def hud(self, s, now):
+        p = self.sides[0]
         panel(s, 376, 84, 96, 104)
-        text(s, "LEVEL", 386, 95, DIM)
+        text(s, "LEVEL" if self.rounds == 1 else "ROUND %d" % self.round, 386, 95, DIM)
         text(s, str(self.level), 462, 95, AMBER, 1, "r")
         text(s, "SCORE", 386, 111, DIM)
-        text(s, "%d" % self.score, 462, 111, CREAM, 1, "r")
+        text(s, "%d" % p.score, 462, 111, CREAM, 1, "r")
         text(s, "COMBO", 386, 127, DIM)
-        text(s, str(self.combo), 462, 127, TEAL if self.combo >= 25 else CREAM, 1, "r")
+        text(s, str(p.combo), 462, 127, TEAL if p.combo >= 25 else CREAM, 1, "r")
         text(s, "BONUS", 386, 143, DIM)
-        text(s, "X%d" % min(4, 1 + self.combo // 25), 462, 143, CREAM, 1, "r")
+        text(s, "X%d" % min(4, 1 + p.combo // 25), 462, 143, CREAM, 1, "r")
         text(s, "HIT", 386, 159, DIM)
-        text(s, "%d%%" % self.accuracy() if self.perfect + self.good + self.miss else "-", 462, 159, CREAM, 1, "r")
+        text(s, "%d%%" % p.accuracy() if p.perfect + p.good + p.miss else "-", 462, 159, CREAM, 1, "r")
         s.fill((50, 44, 74), (386, 175, 76, 3))
-        s.fill(TEAL, (386, 175, int(76 * max(0, min(1, now / self.end))), 3))
+        s.fill(TEAL, (386, 175, int(76 * self.progress(now)), 3))
         panel(s, 376, 194, 96, 32)
         text(s, "FLAME", 386, 202, DIM)
         full = self.maxhp
-        text(s, "ENDLESS" if self.endless else "%d/%d" % (self.hp, full), 462, 202,
-             CREAM if self.hp > full * 0.3 else (255, 90, 90), 1, "r")
+        text(s, "ENDLESS" if self.endless else "%d/%d" % (p.hp, full), 462, 202,
+             CREAM if p.hp > full * 0.3 else (255, 90, 90), 1, "r")
         if self.admin:
             text(s, "ADMIN RUN", 424, 232, EMBER, 1, "c")
         s.fill((60, 30, 52), (386, 213, 76, 5))
-        s.fill(CREAM, (386, 213, int(76 * self.hp_show / full), 5))
-        s.fill(EMBER, (386, 213, int(76 * self.hp / full), 5))
-        s.fill(AMBER, (386, 213, int(76 * self.hp / full), 2))
+        s.fill(CREAM, (386, 213, int(76 * p.hp_show / full), 5))
+        s.fill(EMBER, (386, 213, int(76 * p.hp / full), 5))
+        s.fill(AMBER, (386, 213, int(76 * p.hp / full), 2))
 
     def menu_box(self, s, items, y):
         panel(s, 170, y, 140, 16 + 16 * len(items))
@@ -1428,7 +2203,7 @@ class Game:
         self.draw_play(s)
         panel(s, 170, 70, 140, 30)
         text(s, "PAUSED", 240, 79, AMBER, 2, "c")
-        self.menu_box(s, ("RESUME", "RESTART", "SKIP TUTORIAL" if self.tutorial else "LEVELS"), 104)
+        self.menu_box(s, self.pause_items(), 104)
 
     def draw_over(self, s):
         s.fill(INK)
@@ -1439,15 +2214,17 @@ class Game:
             s.fill((84, 80, 108), (int(CX + math.sin(yy * 0.2 + self.t) * 4), int(yy), 2, 2))
         text(s, "THE LIGHT WENT OUT", 240, 122, EMBER, 2, "c")
         text(s, "BUT AN EMBER REMEMBERS HOW TO BURN.", 240, 146, CREAM, 1, "c")
-        text(s, "%d BLOCKED   BEST COMBO %d" % (self.perfect + self.good, self.maxcombo), 240, 162, DIM, 1, "c")
+        text(s, "%d BLOCKED   BEST COMBO %d" % (self.sides[0].perfect + self.sides[0].good, self.sides[0].maxcombo), 240, 162, DIM, 1, "c")
         self.menu_box(s, ("TRY AGAIN", "LEVELS"), 184)
 
     def draw_result(self, s):
         self.backdrop(s, self.sky_of(self.level))
         text(s, "STORM WEATHERED!", 240, 18, AMBER, 2, "c")
+        if self.mode == "mirror":
+            text(s, "MIRROR MODE", 240, 36, TEAL, 1, "c")
         panel(s, 90, 44, 300, 116)
-        rows = (("SCORE", self.score), ("PERFECT", self.perfect), ("GOOD", self.good), ("MISSED", self.miss),
-                ("BEST COMBO", self.maxcombo), ("BLOCKED", "%.1f%%" % self.accuracy()))
+        rows = (("SCORE", self.sides[0].score), ("PERFECT", self.sides[0].perfect), ("GOOD", self.sides[0].good), ("MISSED", self.sides[0].miss),
+                ("BEST COMBO", self.sides[0].maxcombo), ("BLOCKED", "%.1f%%" % self.sides[0].accuracy()))
         for i, (n, v) in enumerate(rows):
             if self.st > 0.15 * i:
                 text(s, n, 106, 58 + i * 15, DIM)
@@ -1460,10 +2237,30 @@ class Game:
                 text(s, "NEW BEST!", 328, 134, AMBER, 1, "c")
             elif self.admin:
                 text(s, "ADMIN: NOT SAVED", 328, 134, EMBER, 1, "c")
+        text(s, '%s: %s' % (FOES[self.level][0], FOES[self.level][4]), 240, 163, CREAM, 1, "c")
         items = ("NEXT LEVEL", "PLAY AGAIN", "LEVELS") if self.level < MAX_LEVEL else ("PLAY AGAIN", "LEVELS")
         self.menu_box(s, items, 172)
         draw_hero(s, 64, 214, self.t)
         draw_shield(s, 64, 214, self.t * 2)
+
+    def draw_duel(self, s):
+        self.backdrop(s, self.sky_of(self.level))
+        w = self.winner
+        text(s, "IT IS A DRAW!" if w is None else "PLAYER %d WINS!" % (w + 1), 240, 16, CREAM if w is None else P_COL[w], 3, "c")
+        text(s, self.why, 240, 42, CREAM, 1, "c")
+        for i, p in enumerate(self.sides):
+            x = 40 + i * 206
+            panel(s, x, 58, 194, 112, P_COL[i] if w in (i, None) else DIM)
+            text(s, ("PLAYER 1 - WASD", "PLAYER 2 - ARROWS")[i], x + 14, 70, P_COL[i])
+            rows = (("FLAME", "OUT" if p.dead else "ENDLESS" if self.endless else p.hp), ("SCORE", p.score), ("BLOCKED", "%.1f%%" % p.accuracy()),
+                    ("PERFECT", p.perfect), ("BEST COMBO", p.maxcombo))
+            for j, (n, v) in enumerate(rows):
+                text(s, n, x + 14, 88 + j * 15, DIM)
+                text(s, str(v), x + 180, 88 + j * 15, CREAM, 1, "r")
+            draw_hero(s, 90 + i * 300, 214, self.t, lit=not p.dead)
+            if w == i:
+                draw_shield(s, 90 + i * 300, 214, self.t * 2, 0.4)
+        self.menu_box(s, ("REMATCH", "LEVELS"), 182)
 
     def run(self):
         clock = pygame.time.Clock()

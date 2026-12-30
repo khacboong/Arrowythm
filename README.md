@@ -16,7 +16,16 @@ python3 strontythm.py
 | White | Face it |
 | Yellow | Swings a quarter turn clockwise when close, so face the next side round |
 | Blue | Turn your back: shield faces the opposite way |
-| Curved | Lands on a straight side or a corner, so watch the bend. Hold two keys, such as up + right, for a corner. Corners block no other arrow |
+| Curved | Lands on a straight side or a corner, so watch the bend. Hold two keys for a corner. Corners block no other arrow |
+| Green (rare) | Keep the shield there until the tail ends |
+| Gold (rare) | Fast. Block it to heal; missing it does no harm |
+| Black (rare) | Stops, waits, then rushes in |
+| Spiral (rare) | Circles you before it strikes |
+| Rainbow (rare) | Follow the rule of its last colour |
+
+20 levels, each with its own foe and a full song. Levels 10 and 20 are bosses: the song plays twice, harder the second time.
+
+Modes (title screen, or Tab on the level screen): **Normal**, **Mirror** (left and right swapped) and **Duet** (two players: WASD against arrow keys. Last flame standing wins, then most HP, then score).
 
 Keys: arrows or WASD turn the shield, Z/Enter confirms, X/Esc goes back or pauses, F is fullscreen.
 
@@ -32,7 +41,7 @@ Scores, settings and your last level save automatically:
 
 ### Music
 
-No commercial songs are included. The game looks for your own copies in this folder, the folder above it, `~/Downloads` and `~/Music`: a file with "hopes" and "dreams" in its name for levels 1-4, and one with "death" and "glamo" for levels 5-10. Without them it plays a built-in original tune.
+No commercial songs are included. The game looks for your own copies in this folder, the folder above it, `~/Downloads` and `~/Music`: a file with "hopes" and "dreams" in its name for levels 11-20, and one with "death" and "glamo" for levels 1-10. Without them it plays a built-in original tune.
 
 ### Admin panel
 
