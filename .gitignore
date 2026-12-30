@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+.idea/
+.DS_Store
+save.json
+# personal music files stay on your own computer
+*.mp3
