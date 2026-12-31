@@ -146,6 +146,20 @@ def attack_power(lv):
     return 10 + lv
 
 
+COMBO_SHOWS = 5            # a combo appears beside the ring once it passes this
+CHEERS = {10: "NICE!", 25: "ON FIRE!", 50: "BLAZING!", 100: "UNSTOPPABLE!", 200: "PURE LIGHT!", 400: "LEGEND!"}
+
+
+def combo_score(combo):
+    """Score multiplier: +4% for every block in a row, with no limit."""
+    return 1 + combo * 0.04
+
+
+def combo_power(combo):
+    """Extra strike damage: +0.5% for every block in a row, up to +50%."""
+    return min(0.5, combo * 0.005)
+
+
 def foe_hp(n):
     """Enough for this many perfect strikes at the level you would arrive with."""
     hits = {10: 8, 20: 9, 30: 10, 40: 11, 50: 14}.get(n, 4 + n // 12)
@@ -2593,6 +2607,8 @@ class Player:
         self.total, self.dead, self.act = 0, False, None               # act: what they do between turns
         self.bag = bag
         self.score = self.combo = self.maxcombo = self.perfect = self.good = self.miss = 0
+        self.kick = self.lost_t = self.cheer_t = 0.0       # counter animations
+        self.lost, self.cheer = 0, ""
 
 
 class Side:
@@ -3148,6 +3164,8 @@ class Game:
         self.beat = max(0, 1 - ((now - self.song["offset"]) % beat) / beat * 2.2) if now > 0 and self.phase == "guard" else 0
         diff = (self.aim_to - self.aim + math.pi) % (2 * math.pi) - math.pi
         self.aim += diff * min(1, dt * 12)
+        for p in self.players:
+            p.kick, p.lost_t, p.cheer_t = max(0, p.kick - dt * 6), max(0, p.lost_t - dt), max(0, p.cheer_t - dt)
         for f in self.foes:
             f.show += (f.hp - f.show) * min(1, dt * 6)
             f.hurt, f.gone = max(0, f.hurt - dt), max(0, f.gone - dt)
@@ -3265,7 +3283,7 @@ class Game:
         off = abs(u - 0.5) * 2
         k = 1.0 if off < 0.09 else lerp(0.95, 0.25, off)
         cap = math.ceil(p.act["foe"].max / MIN_HITS / len(self.players))
-        dmg = min(cap, max(1, round(attack_power(self.flame) * k)))
+        dmg = min(cap, max(1, round(attack_power(self.flame) * k * (1 + combo_power(p.combo)))))
         word = "DEAD CENTRE!" if k == 1 else "SOLID" if k > 0.7 else "WEAK"
         p.act.update(done=True, hit=dmg, power=k, msg="%s  %d DAMAGE" % (word, dmg), stop=u)
         self.snd.play("perfect" if k == 1 else "block")
@@ -3454,8 +3472,13 @@ class Game:
         a.state = "done"
         p.combo += 1
         p.maxcombo = max(p.maxcombo, p.combo)
-        mult = min(4, 1 + p.combo // 25)
-        p.score += (100 if a.sharp else 60) * mult * (2 if a.hold or a.kind in RARE else 1)
+        p.kick, p.lost_t = 1.0, 0.0
+        if p.combo in CHEERS:
+            p.cheer, p.cheer_t = CHEERS[p.combo], 1.4
+            if not self.tutorial:
+                x, y, _ = self.combo_spot(self.sides.index(p))
+                self.burst(x, y + 10, AMBER, 26, 120)
+        p.score += int((100 if a.sharp else 60) * combo_score(p.combo) * (2 if a.hold or a.kind in RARE else 1))
         x, y = a.pos(a.t, p.cx)
         if a.sharp:
             p.perfect += 1
@@ -3494,7 +3517,9 @@ class Game:
                 self.tip = OOPS["gold"]
             return
         p.miss += 1
-        p.combo = 0
+        if p.combo > COMBO_SHOWS:
+            p.lost, p.lost_t = p.combo, 0.9
+        p.combo, p.cheer_t = 0, 0.0
         if not self.endless:
             p.hp = max(0, p.hp - self.d["damage"])
         p.hurt = 0.35
@@ -3764,7 +3789,7 @@ class Game:
         self.backdrop(s, 1)
         text(s, "FIGHTING BACK", 240, 10, AMBER, 2, "c")
         info = ("SURVIVE 15 SECONDS OF ARROWS. THEN IT IS YOUR MOVE.",
-                "STRIKE: PICK A FOE, THEN STOP THE SPARK IN THE MIDDLE OF THE DIAGONAL. CLOSER IS STRONGER. EVERY FOE TAKES AT LEAST 4 HITS.",
+                "STRIKE: PICK A FOE, THEN STOP THE SPARK IN THE MIDDLE. A LONG COMBO HITS HARDER TOO. EVERY FOE TAKES AT LEAST 4 HITS.",
                 "BAG: EAT FRUIT TO HEAL. IT IS SAVED AND WORKS ON ANY MAP.",
                 "SPECIAL ATTACKS COME EVERY FEW TURNS. FAST BURSTS ALWAYS COME FROM ONE SIDE.")
         y = 32
@@ -3909,6 +3934,8 @@ class Game:
             self.duet_hud(s, now)
         else:
             self.hud(s, now)
+        if not (self.two and self.stage()):
+            self.draw_combo(s)
         if self.mode == "mirror":
             text(s, "MIRROR: LEFT AND RIGHT SWAPPED", CX, 246 if self.two else 6, TEAL, 1, "c")
         if self.phase in ("command", "impact"):
@@ -3990,6 +4017,49 @@ class Game:
                 glow(s, x, y, 11, mix(INK, dark, 0.45))
             draw_arrow(s, x, y, a.heading(now, cx), kind, 1.0, a.shifting(now), 2 if a.shifting(now) else a.swing)
 
+    def combo_spot(self, i):
+        """Beside the ring: centre x, top y and size of a player's combo counter."""
+        return (378, 20, 4) if len(self.sides) == 1 else ((28, 32, 2) if i == 0 and self.duet else (452, 32, 2))
+
+    def draw_combo(self, s):
+        for i, p in enumerate(self.players):
+            x, y, k = self.combo_spot(i)
+            if p.lost_t > 0 and p.combo <= COMBO_SHOWS:       # a broken combo drops away
+                u = 1 - p.lost_t / 0.9
+                word = str(p.lost)
+                for j, ch in enumerate(word):
+                    text(s, ch, x - text_w(word, k) // 2 + j * 6 * k + (j - len(word) / 2) * u * 9, y + u * u * 46, mix((255, 90, 90), INK, u * 0.8), k)
+                continue
+            if p.combo <= COMBO_SHOWS:
+                continue
+            n = p.combo
+            col = (AMBER, (255, 120, 170), TEAL, CREAM)[int(self.t * 9) % 4] if n >= 100 else AMBER if n >= 50 else TEAL if n >= 25 else CREAM
+            w = text_w(str(n), k)
+            if n >= 25:                    # it catches fire, and burns higher as it grows
+                h = min(1.0, n / 120)
+                for q in range(int(w / 5) + 1):
+                    a = self.t * 7 + q * 1.7
+                    fh = (5 + 13 * h) * (0.6 + 0.4 * math.sin(a)) * k / 4
+                    fx, fy = x - w // 2 + q * 5, y + 3 * k
+                    poly(s, EMBER, [(fx - 4, fy), (fx + math.sin(a * 1.3) * 3, fy - 4 * k - fh), (fx + 5, fy)])
+                    poly(s, AMBER, [(fx - 2, fy), (fx + math.sin(a * 1.3) * 2, fy - 3 * k - fh * 0.5), (fx + 3, fy)])
+            lift = int(p.kick * 4 * k / 4)
+            o = max(1, k // 2)
+            for ox in (-o, 0, o):          # a thick outline, so it reads on any sky or flame
+                for oy in (-o, 0, o):
+                    text(s, str(n), x - w // 2 + ox, y - lift + oy, INK, k, "l", False)
+            text(s, str(n), x - w // 2, y - lift, (255, 252, 236) if p.kick > 0.6 or n >= 25 else col, k, "l", False)
+            under = y + 7 * k + 4
+            if k == 4:
+                text(s, "COMBO", x, under, col, 1, "c")
+                text(s, "SCORE X%.1f" % combo_score(n), x, under + 11, CREAM, 1, "c")
+                text(s, "STRIKE +%d%%" % (combo_power(n) * 100), x, under + 22, EMBER if n < 100 else col, 1, "c")
+            else:
+                text(s, "X%.1f" % combo_score(n), x, under, col, 1, "c")
+            if p.cheer_t > 0:
+                cx = p.cx if self.duet else CX
+                text(s, p.cheer, cx, CY - 78 - int((1.4 - p.cheer_t) * 8), (AMBER, CREAM)[int(self.t * 12) % 2], 2, "c")
+
     def progress(self, now):
         """How much of this turn is over."""
         if self.phase != "guard":
@@ -4029,7 +4099,6 @@ class Game:
             text(s, "WASD", 8, 6, P_COL[0])
             text(s, "ARROWS", 472, 6, P_COL[1], 1, "r")
             text(s, "%d" % p.score, 8, 18, CREAM)
-            text(s, "%d COMBO" % p.combo, 472, 18, TEAL if p.combo >= 25 else CREAM, 1, "r")
             for i, f in enumerate(self.foes):
                 self.foe_bar(s, (186, 242)[i], 63, 52, f)
             s.fill((50, 44, 74), (214, 70, 52, 2))
@@ -4132,8 +4201,6 @@ class Game:
             x = 8 if i == 0 else 292
             text(s, ("P1 WASD", "P2 ARROWS")[i], 8 if i == 0 else 472, 6, P_COL[i], 1, "l" if i == 0 else "r")
             text(s, "%d" % p.score, 8 if i == 0 else 472, 18, CREAM, 1, "l" if i == 0 else "r")
-            if p.combo > 4:
-                text(s, "%d COMBO" % p.combo, 8 if i == 0 else 472, 30, TEAL, 1, "l" if i == 0 else "r")
             s.fill(INK, (x - 2, 257, 184, 11))
             s.fill((60, 30, 52), (x, 259, 180, 7))
             w = int(180 * p.hp_show / self.maxhp)
@@ -4179,12 +4246,11 @@ class Game:
         text(s, str(self.level), 462, 95, AMBER, 1, "r")
         text(s, "SCORE", 386, 111, DIM)
         text(s, "%d" % p.score, 462, 111, CREAM, 1, "r")
-        text(s, "COMBO", 386, 127, DIM)
-        text(s, str(p.combo), 462, 127, TEAL if p.combo >= 25 else CREAM, 1, "r")
-        text(s, "BONUS", 386, 143, DIM)
-        text(s, "X%d" % min(4, 1 + p.combo // 25), 462, 143, CREAM, 1, "r")
-        text(s, "HIT", 386, 159, DIM)
-        text(s, "%d%%" % p.accuracy() if p.perfect + p.good + p.miss else "-", 462, 159, CREAM, 1, "r")
+        text(s, "BEST RUN", 386, 143, DIM)
+        text(s, str(p.maxcombo), 462, 143, CREAM, 1, "r")
+        text(s, "TURN %d" % max(1, self.turn), 386, 163, DIM)
+        text(s, "BLOCKED", 386, 127, DIM)
+        text(s, "%d%%" % p.accuracy() if p.perfect + p.good + p.miss else "-", 462, 127, CREAM, 1, "r")
         s.fill((50, 44, 74), (386, 175, 76, 3))
         s.fill(TEAL, (386, 175, int(76 * self.progress(now)), 3))
         panel(s, 376, 194, 96, 32)

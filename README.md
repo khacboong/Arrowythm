@@ -34,6 +34,8 @@ A map ends when the foe runs out of HP. Guard for 15 seconds, then the song paus
 
 Nine maps (23, 26, 29, 33, 35, 38, 44, 47 and the boss on 40) have two foes. You guard two lanterns by yourself there: WASD for the left, arrow keys for the right, with a slower beat shared between them.
 
+Blocks in a row build a combo, shown beside the ring once it passes 5. Each one adds 4% score (no limit) and 0.5% strike damage (up to 50%). A miss breaks it.
+
 Every turn is one attack style with a set pattern of arrows (see `STYLES`), and every few turns there is a special attack (`SPECIALS`).
  Beat a map to open the next one.
 
