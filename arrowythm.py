@@ -4,7 +4,6 @@ Run:  python3 arrowythm.py        (needs pygame-ce or pygame)
 Turn: arrow keys / WASD           Confirm: Z / Enter / Space
 Back or pause: X / Esc            Fullscreen: F
 """
-import colorsys
 import json
 import math
 import os
@@ -514,17 +513,6 @@ SKIES = [((26, 22, 58), (92, 58, 112), (226, 126, 96)), ((12, 26, 56), (28, 80, 
 
 
 
-def _tint(c, turn, light):
-    h, l, sat = colorsys.rgb_to_hls(*(v / 255 for v in c))
-    return tuple(int(255 * v) for v in colorsys.hls_to_rgb((h + turn) % 1, max(0.0, min(1.0, l * light)), sat))
-
-
-# Every map has its own sky: the chapter's mood, turned a little further round the colour wheel.
-for _n in range(1, 51):
-    _k, _c = (_n - 1) % 10, (_n - 1) // 10
-    _base = SKIES[(0, 1, 4, 5, 6)[_c]] if _n < 50 else SKIES[7]
-    _turn = 0 if _n == 50 else (_k * 0.37 % 1 - 0.5) * (0.42, 0.34, 0.26, 0.5, 0.2)[_c]
-    SKIES.append(tuple(_tint(c, _turn, 0.92 + (_k * 3 % 5) * 0.06) for c in _base))
 MAP_SKY = 8                # SKIES[MAP_SKY + n] belongs to map n
 
 # ============================================================ PIXEL FONT ====
@@ -569,6 +557,13 @@ def text(dst, s, x, y, col=CREAM, k=1, align="l", shadow=True):
     if shadow and col != INK:
         text(dst, s, x + k, y + k, INK, k, "l", False)
     dst.blit(surf, (int(x), int(y)))
+
+
+def label(dst, s, x, y, col=CREAM, k=1):
+    """Centred text on a dark plate, so it reads on any picture."""
+    w = text_w(s, k)
+    dst.fill(INK, (x - w // 2 - 5, y - 3, w + 10, 7 * k + 6))
+    text(dst, s, x, y, col, k, "c", False)
 
 
 def wrap(s, n):
@@ -645,217 +640,558 @@ BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
 class Brush:
-    """Draws one map's landmark. x is measured from its middle, y upwards from the ground."""
+    """Paints a map's picture with plain pixels."""
 
-    def __init__(self, s, x, y, col, lite, dark):
-        self.s, self.x, self.y, self.c, self.l, self.k = s, x, y, col, lite, dark
+    def __init__(self, s, rnd):
+        self.s, self.rnd = s, rnd
 
-    def p(self, *pts, c=None):
-        poly(self.s, c or self.c, [(self.x + a, self.y - b) for a, b in pts])
+    def sky(self, top, mid, low, to):
+        """A dithered blend of three colours, down to a height."""
+        for y in range(to):
+            v = y / to * 8
+            for x in range(4):
+                i = int(v) + (1 if (v - int(v)) * 16 > BAYER[y % 4][x] else 0)
+                c = mix(top, mid, i / 4) if i < 4 else mix(mid, low, (i - 4) / 4)
+                for px in range(x, W, 4):
+                    self.s.set_at((px, y), c)
 
-    def b(self, a, b, w, h, c=None):
-        self.s.fill(c or self.c, (int(self.x + a), int(self.y - b - h), int(w), int(h)))
+    def r(self, c, x, y, w, h):
+        self.s.fill(c, (int(x), int(y), int(w), int(h)))
 
-    def o(self, a, b, r, c=None, w=0):
-        pygame.draw.circle(self.s, c or self.c, (int(self.x + a), int(self.y - b)), int(r), w)
+    def p(self, c, *pts):
+        poly(self.s, c, pts)
 
-    def n(self, *pts, c=None, w=3):
-        pygame.draw.lines(self.s, c or self.c, False, [(int(self.x + a), int(self.y - b)) for a, b in pts], w)
+    def l(self, c, w, *pts):
+        pygame.draw.lines(self.s, c, False, [(int(a), int(b)) for a, b in pts], w)
 
+    def o(self, c, x, y, r, w=0):
+        pygame.draw.circle(self.s, c, (int(x), int(y)), int(r), w)
 
-def landmark(q, n):
-    p, b, o, l, lite, dark = q.p, q.b, q.o, q.n, q.l, q.k
-    if n == 1:      # steeple with a bare vane post
-        b(-16, 0, 32, 110), p((-20, 110), (20, 110), (0, 172)), l((0, 172), (0, 200)), l((-12, 190), (12, 190)), b(-4, 80, 8, 14, lite)
-    elif n == 2:    # water tower
-        for a in (-22, 0, 22): l((a, 0), (a * 0.8, 110))
-        l((-22, 40), (20, 80), w=2), b(-28, 110, 56, 50), p((-32, 160), (32, 160), (0, 186)), b(-28, 130, 56, 3, dark)
-    elif n == 3:    # factory chimneys
-        for a, h in ((-30, 130), (-6, 180), (18, 150)): b(a, 0, 16, h), b(a - 2, h, 20, 5), b(a, h - 14, 16, 4, dark), o(a + 12, h + 14, 7, dark), o(a + 20, h + 26, 9, dark)
-    elif n == 4:    # washing lines
-        l((-40, 0), (-40, 170), w=4), l((40, 0), (40, 185), w=4)
-        for k in range(3): l((-40, 160 - k * 34), (0, 150 - k * 34), (40, 170 - k * 34), w=1), [b(-34 + i * 17, 132 - k * 34 + (i % 2) * 3, 11, 16, lite if (i + k) % 3 == 0 else None) for i in range(4)]
-    elif n == 5:    # clock tower
-        b(-20, 0, 40, 150), p((-25, 150), (25, 150), (0, 196)), o(0, 124, 16, lite), l((0, 124), (0, 135), c=dark, w=2), l((0, 124), (8, 120), c=dark, w=2)
-    elif n == 6:    # flagpoles with streamers
-        for a, h in ((-30, 150), (0, 196), (30, 168)): l((a, 0), (a, h)), p((a, h), (a + 26, h - 7), (a, h - 14), c=lite if a == 0 else None)
-    elif n == 7:    # a tree of umbrellas
-        l((0, 0), (0, 160), w=7), l((0, 80), (-28, 120)), l((0, 100), (28, 140))
-        for a, h, r in ((0, 168, 30), (-30, 126, 22), (30, 146, 20)): p((a - r, h - 6), (a - r * 0.6, h + 10), (a, h + 18), (a + r * 0.6, h + 10), (a + r, h - 6)), p((a, h + 18), (a + r * 0.3, h - 6), (a - r * 0.3, h - 6), c=lite)
-    elif n == 8:    # moon-topped observatory
-        b(-26, 0, 52, 90), o(0, 90, 26), p((0, 90), (30, 140), (38, 134), (10, 84)), o(4, 176, 14, lite), o(10, 180, 12, q.sky)
-    elif n == 9:    # neon billboard
-        l((-24, 0), (-24, 110)), l((24, 0), (24, 110)), b(-40, 100, 80, 70), b(-36, 104, 72, 62, dark), [b(-28, 150 - i * 14, 56 - i * 12, 5, lite) for i in range(3)]
-    elif n == 10:   # stage arch
-        b(-44, 0, 10, 150), b(34, 0, 10, 150), b(-48, 150, 96, 12), [p((a, 150), (a - 14, 40), (a + 14, 40), c=q.haze) for a in (-24, 0, 24)], [o(a, 148, 5, lite) for a in (-24, 0, 24)]
-    elif n == 11:   # giant letterbox
-        b(-24, 0, 48, 130), o(0, 130, 24), b(-16, 108, 32, 6, dark), b(24, 90, 6, 30, lite), b(24, 114, 16, 8, lite)
-    elif n == 12:   # crystal spires
-        for a, h, w in ((-24, 110, 12), (22, 140, 14), (0, 190, 18)): p((a - w, 0), (a - w, h - 24), (a, h), (a + w, h - 24), (a + w, 0)), p((a, 0), (a, h), (a + w, h - 24), (a + w, 0), c=q.haze)
-    elif n == 13:   # lighthouse
-        p((-20, 0), (20, 0), (11, 130), (-11, 130)), b(-15, 130, 30, 5), b(-9, 135, 18, 18, lite), p((-13, 153), (13, 153), (0, 172)), b(-17, 40, 34, 14, dark), b(-14, 90, 28, 14, dark)
-    elif n == 14:   # twin towers joined by a bridge
-        for a in (-28, 28): b(a - 12, 0, 24, 160), p((a - 15, 160), (a + 15, 160), (a, 190)), b(a - 4, 130, 8, 12, lite)
-        b(-16, 100, 32, 8)
-    elif n == 15:   # tower of cogs
-        for a, h, r in ((-6, 40, 34), (12, 104, 26), (-6, 154, 20)): o(a, h, r), o(a, h, r * 0.5, dark), [o(a + math.cos(i * 0.785) * r, h + math.sin(i * 0.785) * r, 5) for i in range(8)]
-    elif n == 16:   # lightning rod
-        p((-18, 0), (18, 0), (4, 150), (-4, 150)), l((0, 150), (0, 178)), o(0, 180, 6, lite), l((6, 210), (-4, 200), (8, 194), (0, 182), c=lite, w=2)
-    elif n == 17:   # windmill
-        p((-22, 0), (22, 0), (12, 110), (-12, 110)), o(0, 112, 13)
-        for i in range(4): a = 0.4 + i * math.pi / 2; l((0, 114), (math.cos(a) * 66, 114 + math.sin(a) * 66), w=3), p((math.cos(a) * 18, 114 + math.sin(a) * 18), (math.cos(a) * 66, 114 + math.sin(a) * 66), (math.cos(a + 0.28) * 62, 114 + math.sin(a + 0.28) * 62), c=lite if i == 0 else None)
-    elif n == 18:   # stone ring
-        o(0, 100, 62), o(0, 100, 46, q.sky), b(-8, 0, 16, 42), o(0, 100, 47, lite, 1)
-    elif n == 19:   # great candle on stairs
-        for i in range(4): b(-44 + i * 9, i * 12, 88 - i * 18, 12)
-        b(-12, 48, 24, 96), p((-6, 148), (6, 148), (1, 180), c=lite)
-    elif n == 20:   # bell tower
-        b(-30, 0, 60, 120), b(-30, 120, 10, 44), b(20, 120, 10, 44), p((-36, 164), (36, 164), (0, 202)), p((-12, 126), (12, 126), (7, 150), (-7, 150), c=lite), o(0, 126, 4, dark)
-    elif n == 21:   # harbour marker
-        for a in (-20, 20): l((a, 0), (a * 0.4, 140))
-        for h in (30, 64, 98): l((-20 + h * 0.08, h), (20 - h * 0.08, h), w=2)
-        b(-14, 140, 28, 16), o(0, 166, 9, lite)
-    elif n == 22:   # monument anchor
-        l((0, 10), (0, 160), w=10), l((-28, 130), (28, 130), w=8), l((-46, 56), (-38, 26), (0, 8), (38, 26), (46, 56), w=9), o(0, 172, 14), o(0, 172, 7, q.sky)
-    elif n == 23:   # quill in a pot
-        p((-24, 0), (24, 0), (18, 44), (-18, 44)), l((0, 40), (24, 190), w=3), p((8, 90), (6, 150), (26, 196), (38, 150), (22, 96), c=lite)
-    elif n == 24:   # hanging glass floats
-        l((-44, 0), (-44, 180), (44, 170), (44, 0), w=4), [(l((a, 172), (a, h + 10), w=1), o(a, h, 11, lite if i % 2 else None), o(a - 3, h + 4, 3, dark)) for i, (a, h) in enumerate(((-28, 120), (-8, 80), (12, 134), (30, 96)))]
-    elif n == 25:   # stack of cans
-        [(b(a, h, 28, 34), b(a, h + 10, 28, 14, lite if i % 2 else dark)) for i, (a, h) in enumerate(((-44, 0), (-14, 0), (16, 0), (-29, 36), (1, 36), (-14, 72), (-14, 108)))]
-    elif n == 26:   # signpost pointing everywhere
-        l((0, 0), (0, 190), w=6), [p((0, h), (d * 40, h), (d * 50, h - 8), (d * 40, h - 16), (0, h - 16), c=lite if i == 1 else None) for i, (h, d) in enumerate(((180, 1), (154, -1), (128, 1), (102, -1)))]
-    elif n == 27:   # folded-paper sails
-        for a, h in ((-26, 120), (20, 180)): p((a - 22, 12), (a, h), (a, 12)), p((a + 3, 12), (a + 3, h * 0.8), (a + 24, 12), c=q.haze)
-        p((-54, 14), (54, 14), (38, 0), (-38, 0), c=lite)
-    elif n == 28:   # huge bottle
-        b(-26, 0, 52, 110), p((-26, 110), (26, 110), (9, 140), (-9, 140)), b(-9, 140, 18, 30), b(-10, 170, 20, 10, lite), b(-16, 24, 32, 54, q.haze)
-    elif n == 29:   # dock crane with a diving bell
-        b(-34, 0, 12, 170), l((-30, 168), (44, 184), w=5), l((-30, 130), (6, 174), w=2), l((36, 182), (36, 90), w=1), o(36, 76, 15, lite), b(22, 58, 28, 12, lite), o(36, 76, 6, dark)
-    elif n == 30:   # wall of masts
-        [(l((a, 0), (a, h), w=4), l((a - 18, h * 0.8), (a + 18, h * 0.8), w=2), l((a - 14, h * 0.5), (a + 14, h * 0.5), w=2)) for a, h in ((-36, 160), (0, 200), (36, 172))], p((0, 200), (20, 194), (0, 188), c=lite)
-    elif n == 31:   # toy box with a spring
-        b(-32, 0, 64, 60), b(-26, 6, 52, 48, dark), l(*[((-1) ** i * 12, 60 + i * 11) for i in range(10)], w=3), o(0, 172, 14, lite)
-    elif n == 32:   # tumbling dice
-        for a, h, w in ((-30, 0, 58), (-18, 60, 46), (-24, 108, 38)): b(a, h, w, w), [o(a + w * u, h + w * v, 4, lite) for u, v in ((0.25, 0.25), (0.75, 0.75), (0.5, 0.5))]
-    elif n == 33:   # two theatre masks on poles
-        for a, h, c in ((-22, 150, lite), (24, 118, None)): l((a, 0), (a, h)), p((a - 22, h + 26), (a + 22, h + 26), (a + 18, h - 10), (a, h - 26), (a - 18, h - 10), c=c), b(a - 12, h + 6, 8, 5, dark), b(a + 4, h + 6, 8, 5, dark)
-    elif n == 34:   # house of cards
-        for r in range(4):
-            for i in range(4 - r): a = -48 + r * 14 + i * 28; l((a, r * 46), (a + 13, r * 46 + 42), (a + 26, r * 46), c=lite if (r + i) % 2 else None, w=4)
-            l((-46 + r * 14, r * 46 + 43), (46 - r * 14 + 6, r * 46 + 43), w=3)
-    elif n == 35:   # carousel
-        b(-50, 0, 100, 12), p((-56, 96), (56, 96), (0, 150)), [p((a, 97), (a + 20, 97), (0, 148), c=lite) for a in (-50, -10, 30)], [l((a, 12), (a, 96), w=2) for a in (-42, -14, 14, 42)], [p((a - 9, 44), (a + 9, 48), (a + 12, 60), (a - 9, 54)) for a in (-28, 0, 28)], l((0, 150), (0, 172)), o(0, 174, 4, lite)
-    elif n == 36:   # cannon on a tower, mid-party
-        b(-22, 0, 44, 90), p((-24, 90), (-4, 130), (40, 178), (54, 162), (14, 104)), [o(56 + i * 7 % 30, 176 + i * 11 % 34, 2, lite) for i in range(9)]
-    elif n == 37:   # bunch of balloons
-        [(l((0, 20), (a, h), w=1), o(a, h, r, lite if i % 3 == 0 else None), o(a - 4, h + 5, 3, q.haze)) for i, (a, h, r) in enumerate(((-34, 120, 15), (-14, 150, 17), (12, 128, 16), (32, 156, 15), (2, 182, 16)))], b(-6, 0, 12, 22)
-    elif n == 38:   # puppet theatre strings
-        b(-50, 170, 100, 10), b(-50, 0, 8, 170), b(42, 0, 8, 170), [l((a, 170), (a, 170 - h), w=1) for a, h in ((-30, 60), (-14, 90), (2, 70), (18, 100), (32, 50))], [b(a - 4, 162 - h, 8, 8, lite) for a, h in ((-14, 90), (18, 100))], p((-42, 170), (-20, 170), (-42, 60), c=dark), p((42, 170), (20, 170), (42, 60), c=dark)
-    elif n == 39:   # hall of mirrors
-        for a, h in ((-34, 130), (0, 186), (34, 146)): b(a - 15, 0, 30, h), b(a - 11, 6, 22, h - 12, q.haze), l((a - 8, h - 40), (a + 6, h - 16), c=lite, w=2)
-    elif n == 40:   # ferris wheel
-        o(0, 110, 72, None, 4), o(0, 110, 60, None, 1), l((0, 110), (-34, 0), w=5), l((0, 110), (34, 0), w=5)
-        for i in range(10): a = i * 0.628; l((0, 110), (math.cos(a) * 70, 110 + math.sin(a) * 70), w=1), b(math.cos(a) * 72 - 5, 104 + math.sin(a) * 72, 10, 8, lite if i % 2 else None)
-    elif n == 41:   # table laid for four
-        b(-50, 56, 100, 7), l((-42, 0), (-42, 56), w=5), l((42, 0), (42, 56), w=5), [b(a, 63, 14, 11, lite if a == -40 else None) for a in (-40, -14, 10, 32)], l((0, 200), (0, 140), w=1), p((-26, 122), (26, 122), (10, 142), (-10, 142))
-    elif n == 42:   # front door, left open
-        b(-34, 0, 68, 170), b(-24, 0, 48, 158, dark), p((-24, 0), (-24, 158), (4, 140), (4, -6), c=lite), b(-2, 70, 4, 5, dark), b(-46, 0, 92, 8)
-    elif n == 43:   # chimney stack without smoke
-        b(-44, 0, 88, 80), p((-52, 80), (52, 80), (0, 130)), b(16, 96, 20, 80), b(12, 176, 28, 7), b(-28, 24, 16, 22, dark), b(6, 24, 16, 22, dark)
-    elif n == 44:   # tree hung with stars
-        l((0, 0), (0, 110), (-30, 164), w=6), l((0, 100), (34, 170), w=5), l((-14, 134), (-48, 140), w=3), [(l((a, h + 24), (a, h), w=1), p((a, h + 5), (a + 5, h), (a, h - 5), (a - 5, h), c=lite)) for a, h in ((-46, 112), (-28, 138), (6, 118), (32, 142))]
-    elif n == 45:   # empty frames on a wall
-        b(-52, 0, 104, 180), [(b(a, h, w, v, lite if i == 1 else dark), b(a + 4, h + 4, w - 8, v - 8)) for i, (a, h, w, v) in enumerate(((-42, 110, 36, 48), (4, 96, 38, 60), (-40, 40, 30, 50), (0, 34, 44, 44)))]
-    elif n == 46:   # a door with no house
-        b(-30, 0, 60, 150), o(0, 150, 30), b(-22, 0, 44, 146, dark), o(0, 146, 22, dark), o(12, 72, 4, lite), b(10, 58, 4, 12, lite)
-    elif n == 47:   # gramophone
-        b(-34, 0, 68, 40), b(-28, 40, 56, 6), l((10, 46), (22, 90), (4, 120), w=5), p((4, 112), (-50, 184), (-20, 200), (14, 126), c=lite), p((-50, 184), (-20, 200), (-30, 180), c=dark)
-    elif n == 48:   # one house, one window
-        b(-40, 0, 80, 130), p((-48, 130), (48, 130), (0, 184)), b(-12, 70, 24, 30, lite), b(-1, 70, 2, 30), b(-12, 84, 24, 2)
-    elif n == 49:   # a row of dead street lamps
-        for i, a in enumerate((-46, -16, 16, 46)): h = 90 + i * 28; l((a, 0), (a, h), w=3 + i // 2), p((a - 7, h), (a + 7, h), (a + 5, h + 16), (a - 5, h + 16)), p((a - 9, h + 16), (a + 9, h + 16), (a, h + 24))
-    else:           # the broken bridge
-        for a in (-150, -90): b(a, 0, 14, 74)
-        b(34, 0, 14, 74), p((-190, 74), (-62, 74), (-70, 84), (-190, 90)), p((14, 74), (70, 74), (70, 90), (24, 84)), l((-190, 100), (-96, 98), (-66, 80), w=2), [l((a, 88), (a, 100), w=2) for a in (-180, -150, -120)]
+    def g(self, x, y, r, c):
+        glow(self.s, x, y, int(r), c)
+
+    def d(self, c, k, *pts):
+        """A see-through shape: only k pixels in 16 are painted. No dents allowed."""
+        ys = [int(round(b)) for _, b in pts]
+        for y in range(max(0, min(ys)), min(H, max(ys))):
+            xs = []
+            for i, (x1, y1) in enumerate(pts):
+                x0, y0 = pts[i - 1]
+                if min(y0, y1) <= y < max(y0, y1):
+                    xs.append(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
+            if len(xs) > 1:
+                for x in range(max(0, int(min(xs))), min(W, int(max(xs)) + 1)):
+                    if BAYER[y % 4][x % 4] < k:
+                        self.s.set_at((x, y), c)
 
 
-def paint_land(s, level, chapter, mid, low, rnd):
-    """The ground of a chapter, laid out differently on every map, with that foe's landmark."""
-    far, near, floor = mix(mid, INK, 0.5), mix(mid, INK, 0.72), mix(mid, INK, 0.86)
-    lite = mix(low, INK, 0.35)
-    # landmark first: it stands behind the town
-    q = Brush(s, 424 if level != FINAL else 420, 236, mix(mid, INK, 0.6), lite, mix(mid, INK, 0.8))
-    q.sky, q.haze = mix(mix(mid, low, 0.2), INK, 0.4), mix(mix(mid, INK, 0.6), low, 0.16)
-    landmark(q, level)
-    lit = 0.0 if chapter == 4 else 0.2
-    for layer, (base, col) in enumerate(((210, far), (230, near))):
-        x = -10 - rnd.randrange(20)
-        while x < W:
-            w, h = rnd.randrange(26, 54), rnd.randrange(6, 32)
-            y = base - h
-            if chapter == 0:                       # crowded rooftops
-                s.fill(col, (x, y, w, H - y))
-                poly(s, col, [(x - 3, y), (x + w // 2, y - rnd.randrange(8, 18)), (x + w + 2, y)])
-                if rnd.random() < 0.6:
-                    s.fill(col, (x + w - 10, y - 13, 5, 14))
-            elif chapter == 1:                     # narrow spires and battlements
-                w = rnd.randrange(16, 34)
-                y -= rnd.randrange(0, 26)
-                s.fill(col, (x, y, w, H - y))
-                if rnd.random() < 0.5:
-                    poly(s, col, [(x - 2, y), (x + w // 2, y - rnd.randrange(20, 40)), (x + w + 1, y)])
-                else:
-                    for k in range(x, x + w - 3, 7):
-                        s.fill(col, (k, y - 5, 4, 5))
-            elif chapter == 2:                     # sheds, masts and open water
-                if layer == 0 and rnd.random() < 0.55:
-                    pygame.draw.line(s, col, (x + 10, 220), (x + 10, y - 30), 2)
-                    poly(s, col, [(x + 12, y - 26), (x + 30, y + 14), (x + 12, y + 14)])
-                elif layer == 0:
-                    s.fill(col, (x, y + 8, w, H - y))
-                    poly(s, col, [(x - 2, y + 8), (x + w * 0.3, y - 2), (x + w + 2, y + 8)])
-            elif chapter == 3:                     # tents
-                poly(s, col, [(x, H), (x, y + 6), (x + w // 2, y - 20), (x + w, y + 6), (x + w, H)])
-                pygame.draw.line(s, col, (x + w // 2, y - 20), (x + w // 2, y - 30), 1)
-                s.fill(lite if layer else col, (x + w // 2, y - 30, 6, 3))
-            else:                                  # dark houses, gaps, bare trees
-                if rnd.random() < 0.35:
-                    pygame.draw.line(s, col, (x + 14, H), (x + 14, y - 14), 3)
-                    for k in (-1, 1):
-                        pygame.draw.line(s, col, (x + 14, y + 4), (x + 14 + k * 13, y - 20), 2)
-                        pygame.draw.line(s, col, (x + 14 + k * 7, y - 9), (x + 14 + k * 17, y - 9), 1)
-                else:
-                    s.fill(col, (x, y, w, H - y))
-                    poly(s, col, [(x - 3, y), (x + w // 2, y - 14), (x + w + 2, y)])
-            if chapter in (0, 1) or chapter == 2 and layer == 0:
-                for wy in range(y + 10, 244, 11):
-                    for wx in range(x + 4, x + w - 5, 9):
-                        if rnd.random() < lit:
-                            s.fill(mix(AMBER, col, 0.25 if layer else 0.5), (wx, wy, 3, 4))
-            x += w + rnd.randrange(-2, 5) + (14 if chapter == 4 else 0)
-    if chapter == 2:                               # the sea
-        s.fill(near, (0, 222, W, H - 222))
-        for _ in range(90):
-            x, y = rnd.randrange(W), rnd.randrange(224, 268)
-            s.fill(mix(near, low, 0.3), (x, y, rnd.randrange(4, 16), 1))
-        return
-    if chapter == 3:                               # strings of bulbs
-        for k in range(3):
-            y0 = 150 + k * 22 + rnd.randrange(8)
-            for x in range(0, W, 14):
-                y = y0 + abs((x + k * 40) % 120 - 60) * -0.25 + 14
-                s.fill(mix(low, INK, 0.2) if (x // 14) % 2 else lite, (x, int(y), 2, 2))
-    s.fill(floor, (0, 250, W, 20))
-    for x in range(0, W, 12):
-        s.fill(mix(mid, INK, 0.7), (x, 250, 10, 1))
+def pic_city(q, rnd):
+    """Maps 1-9: neon rooftops."""
+    q.sky((16, 10, 38), (52, 20, 78), (142, 44, 104), 270)
+    for i in range(50):
+        q.r((190, 160, 210), rnd.randrange(480), rnd.randrange(90), 1, 1)
+    for a, b, c in ((40, -30, 60), (330, 250, 320), (452, 420, 480)):       # searchlights
+        q.d((112, 62, 138), 4, (a - 2, 230), (b, 0), (c, 0), (a + 2, 230))
+    for i in range(17):                                                       # the far skyline
+        x, h = -8 + i * 30, 60 + rnd.randrange(80)
+        q.r((58, 24, 82), x, 250 - h, 26, h)
+        if i % 3 == 0:
+            q.r((58, 24, 82), x + 12, 230 - h, 2, 20)
+        for k in range(6):
+            q.r((168, 74, 128), x + 4 + rnd.randrange(18), 256 - h + rnd.randrange(h), 2, 2)
+    towers = ((-6, 60, 176), (56, 38, 132), (96, 44, 206), (146, 40, 104), (300, 42, 112), (344, 40, 190), (386, 44, 146), (432, 60, 214))
+    for i, (x, w, h) in enumerate(towers):                                    # near towers, each with its own top
+        y = 262 - h
+        q.r((26, 14, 46), x, y, w, h)
+        q.r((46, 24, 74), x, y, 3, h)
+        if i % 4 == 0:
+            q.p((26, 14, 46), (x, y), (x + w / 2, y - 22), (x + w, y))
+            q.l((26, 14, 46), 2, (x + w / 2, y - 22), (x + w / 2, y - 40))
+            q.r((255, 90, 110), x + w / 2 - 1, y - 42, 3, 3)
+        elif i % 4 == 1:
+            q.r((26, 14, 46), x + 6, y - 8, w - 12, 8)
+            q.r((26, 14, 46), x + 12, y - 16, w - 24, 8)
+        elif i % 4 == 2:
+            q.r((20, 10, 36), x + 10, y - 18, 22, 14)
+            q.p((20, 10, 36), (x + 8, y - 18), (x + 21, y - 27), (x + 34, y - 18))
+            q.l((20, 10, 36), 2, (x + 13, y - 4), (x + 13, y))
+            q.l((20, 10, 36), 2, (x + 29, y - 4), (x + 29, y))
+        for wy in range(y + 8, 246, 10):
+            for wx in range(x + 7, x + w - 6, 8):
+                k = rnd.randrange(12)
+                if k < 5:
+                    q.r((236, 180, 96) if k < 3 else (92, 190, 210) if k == 3 else (226, 96, 160), wx, wy, 4, 5)
+    # neon signs
+    q.g(118, 96, 30, (50, 10, 34))
+    q.r((18, 8, 32), 108, 66, 20, 62)
+    q.l((255, 86, 160), 2, (109, 67), (126, 67), (126, 126), (109, 126), (109, 67))
+    for i in range(4):
+        q.r((110, 236, 236), 113, 73 + i * 13, 9, 3)
+        q.r((110, 236, 236), 113 + (i % 2) * 6, 76 + i * 13, 3, 5)
+    q.g(364, 58, 26, (8, 36, 42))
+    q.o((18, 8, 32), 364, 58, 17)
+    q.o((98, 226, 232), 364, 58, 17, 2)
+    q.l((255, 206, 90), 3, (354, 62), (362, 52), (366, 62), (374, 50))
+    q.l((255, 86, 160), 2, (0, 196), (34, 196), (40, 190), (34, 184), (0, 184))
+    q.l((98, 226, 232), 2, (448, 78), (470, 78), (470, 92), (448, 92), (448, 106), (470, 106))
+    # the edge of our own roof
+    q.r((12, 8, 24), 0, 250, 480, 20)
+    q.r((70, 34, 88), 0, 250, 480, 1)
+    for x in range(6, 480, 18):
+        q.r((12, 8, 24), x, 240, 2, 10)
+    q.r((12, 8, 24), 0, 239, 480, 2)
+
+
+def pic_tower(q, rnd):
+    """Maps 11-19: inside the bell tower."""
+    q.r((22, 34, 48), 0, 0, 480, 270)
+    for y in range(0, 236, 12):                                               # stone blocks
+        for x in range(-24 + (y // 12 % 2) * 14, 480, 28):
+            q.r(mix((30, 46, 62), (40, 58, 72), rnd.random()), x, y, 26, 10)
+    q.o((14, 22, 34), 240, 64, 66)                                            # the rose window
+    cols = ((58, 120, 150), (170, 120, 54), (130, 54, 84), (62, 132, 104))
+    for i in range(12):
+        a = i * math.pi / 6
+        q.p(cols[i % 4], polar(240, 64, a + 0.05, 24), polar(240, 64, a + 0.05, 58), polar(240, 64, a + 0.26, 63), polar(240, 64, a + 0.47, 58), polar(240, 64, a + 0.47, 24))
+    q.o((190, 150, 80), 240, 64, 20)
+    q.o((14, 22, 34), 240, 64, 12, 2)
+    for x in (62, 418):                                                       # tall stained windows
+        q.g(x, 84, 60, (18, 26, 20))
+        q.r((14, 22, 34), x - 30, 44, 60, 128)
+        q.o((14, 22, 34), x, 46, 30)
+        for i in range(3):
+            for k in range(7):
+                q.r(cols[(i * 3 + k * 2 + x) % 4], x - 25 + i * 17, 50 + k * 17, 15, 15)
+        q.p((190, 150, 80), (x - 25, 46), (x - 18, 32), (x - 2, 22), (x - 2, 46))
+        q.p((170, 90, 70), (x + 25, 46), (x + 18, 32), (x + 2, 22), (x + 2, 46))
+        q.p((226, 196, 120), (x, 84), (x + 9, 98), (x, 112), (x - 9, 98))
+        q.r((62, 82, 96), x - 34, 172, 68, 6)
+    q.d((120, 132, 110), 3, (34, 60), (88, 60), (206, 238), (110, 238))       # light falls in
+    q.d((120, 132, 110), 3, (392, 60), (446, 60), (370, 238), (274, 238))
+    for x in (134, 346):                                                      # pillars
+        q.r((52, 70, 86), x - 11, 0, 22, 236)
+        q.r((76, 98, 112), x - 8, 0, 4, 236)
+        q.r((34, 48, 62), x + 5, 0, 6, 236)
+        q.p((76, 98, 112), (x - 20, 0), (x + 20, 0), (x + 12, 14), (x - 12, 14))
+        q.p((76, 98, 112), (x - 12, 226), (x + 12, 226), (x + 18, 238), (x - 18, 238))
+    for x, y in ((164, 176), (178, 128), (304, 150), (318, 196)):             # bell ropes
+        q.l((150, 116, 74), 2, (x, 0), (x, y))
+        q.r((180, 64, 60), x - 2, y - 14, 6, 16)
+    q.r((46, 32, 36), 0, 236, 480, 34)                                        # boards and candles
+    for x in range(-200, 700, 34):
+        q.l((30, 20, 26), 1, (240 + (x - 240) * 0.8, 236), (x, 270))
+    q.r((96, 68, 58), 0, 236, 480, 2)
+    for x, h in ((12, 18), (24, 11), (108, 14), (370, 12), (458, 19), (468, 10)):
+        q.g(x, 238 - h, 18, (56, 34, 10))
+        q.r((226, 212, 184), x - 2, 242 - h, 5, h)
+        q.p((255, 190, 80), (x - 2, 241 - h), (x + 1, 233 - h), (x + 3, 241 - h))
+
+
+def pic_storm(q, rnd):
+    """Maps 21-29: the sea in a storm."""
+    q.sky((8, 16, 30), (18, 40, 58), (54, 88, 100), 156)
+    for i in range(34):                                                       # heavy clouds
+        x, y, r = rnd.randrange(-20, 500), rnd.randrange(-6, 34), rnd.randrange(14, 34)
+        q.o((14, 24, 40), x, y, r)
+        q.o((26, 42, 60), x - 3, y - 5, r * 0.7)
+    q.g(430, 70, 60, (26, 34, 40))
+    q.l((206, 232, 240), 3, (436, 34), (424, 62), (434, 66), (416, 100), (426, 104), (410, 150))
+    q.l((206, 232, 240), 1, (424, 82), (446, 104), (440, 122))
+    q.d((168, 160, 110), 4, (104, 74), (480, 20), (480, 66), (104, 84))      # the lighthouse beam
+    q.p((14, 20, 30), (0, 158), (0, 128), (34, 118), (70, 122), (112, 116), (138, 140), (160, 158))
+    q.p((150, 156, 160), (91, 118), (117, 118), (112, 86), (96, 86))
+    q.p((140, 52, 56), (92, 110), (116, 110), (114, 100), (94, 100))
+    q.r((30, 38, 50), 93, 82, 22, 4)
+    q.g(104, 78, 22, (70, 60, 24))
+    q.r((255, 236, 160), 98, 72, 12, 10)
+    q.p((140, 52, 56), (95, 72), (113, 72), (104, 62))
+    for i in range(7):                                                        # waves, nearer and nearer
+        y, amp = 152 + i * 17, 3 + i * 1.6
+        c = mix((30, 62, 78), (8, 20, 34), i / 7)
+        top = [(x, y + math.sin(x * (0.075 - i * 0.006) + i * 2.1) * amp - abs(math.sin(x * 0.02 + i)) * amp) for x in range(0, 492, 6)]
+        q.p(c, *top, (486, 270), (0, 270))
+        if i == 2:                                                            # a ship that will not turn round
+            q.p((12, 16, 26), (352, 186), (424, 172), (418, 194), (366, 202))
+            q.l((12, 16, 26), 3, (380, 186), (366, 124))
+            q.l((12, 16, 26), 3, (402, 180), (392, 128))
+            q.p((126, 140, 146), (367, 128), (352, 142), (356, 168), (376, 170))
+            q.p((104, 118, 126), (393, 132), (380, 146), (384, 168), (400, 168))
+            q.r((255, 206, 110), 410, 180, 4, 4)
+        for k in range(12 + i * 3):
+            x = rnd.randrange(480)
+            q.r(mix((150, 190, 196), c, 0.35 + rnd.random() * 0.4), x, y + math.sin(x * (0.075 - i * 0.006) + i * 2.1) * amp - abs(math.sin(x * 0.02 + i)) * amp + 1 + rnd.randrange(3), 4 + rnd.randrange(10), 1)
+    for x, h in ((16, 60), (44, 46), (440, 40), (466, 56)):                   # mooring posts
+        q.r((20, 16, 24), x, 270 - h, 9, h)
+        q.r((52, 42, 48), x, 270 - h, 9, 3)
+    q.l((52, 42, 48), 2, (20, 218), (32, 232), (48, 230))
+    q.l((52, 42, 48), 2, (444, 236), (456, 238), (470, 220))
+    for i in range(150):                                                      # rain
+        x, y = rnd.randrange(500), rnd.randrange(270)
+        q.l((62, 90, 108), 1, (x, y), (x - 4, y + 9))
+
+
+def pic_fair(q, rnd):
+    """Maps 31-39: the fair at midnight."""
+    q.sky((10, 8, 26), (28, 16, 52), (76, 30, 74), 270)
+    fire = ((250, 120, 90), (120, 220, 170), (250, 210, 110), (150, 140, 250))
+    for i, (x, y, r) in enumerate(((58, 44, 34), (212, 30, 24), (300, 46, 20), (150, 66, 16))):      # fireworks
+        q.g(x, y, r, mix(INK, fire[i], 0.25))
+        for k in range(14):
+            a = k * math.pi / 7
+            q.l(mix(fire[i], INK, 0.45), 1, polar(x, y, a, r * 0.35), polar(x, y, a, r * 0.8))
+            b = polar(x, y, a, r)
+            q.r(fire[i], b[0], b[1], 2, 2)
+    q.l((52, 40, 84), 5, (408, 118), (372, 252))                              # the big wheel
+    q.l((52, 40, 84), 5, (408, 118), (444, 252))
+    q.o((86, 64, 122), 408, 118, 88, 4)
+    q.o((62, 46, 96), 408, 118, 70, 2)
+    for i in range(12):
+        a = i * math.pi / 6 + 0.2
+        b = polar(408, 118, a, 86)
+        q.l((62, 46, 96), 1, (408, 118), b)
+        q.r(fire[i % 4], b[0] - 7, b[1] + 1, 14, 10)
+        q.r((255, 236, 170), b[0] - 4, b[1] + 3, 8, 4)
+        q.p(mix(fire[i % 4], INK, 0.3), (b[0] - 8, b[1] + 1), (b[0], b[1] - 5), (b[0] + 8, b[1] + 1))
+    q.o((250, 210, 110), 408, 118, 8)
+    rail = [(x, 150 - math.sin(x * 0.034 + 0.4) * 44 - x * 0.05) for x in range(0, 330, 6)]              # the roller coaster
+    for x in range(6, 326, 20):
+        q.l((44, 32, 72), 2, (x, 150 - math.sin(x * 0.034 + 0.4) * 44 - x * 0.05), (x, 250))
+    for x in range(6, 306, 40):
+        q.l((44, 32, 72), 1, (x, 250), (x + 20, 170))
+    q.l((210, 80, 110), 3, *rail)
+    for i in range(4):
+        x = 24 + i * 15
+        y = 150 - math.sin(x * 0.034 + 0.4) * 44 - x * 0.05
+        q.r(fire[(i + 2) % 4], x - 6, y - 10, 12, 8)
+    for t, (x, w, h) in enumerate(((-24, 116, 74), (104, 92, 58), (286, 96, 60), (392, 116, 70))):       # striped tents
+        a, b = ((168, 44, 74), (206, 190, 170)) if t % 2 == 0 else ((44, 110, 116), (206, 190, 170))
+        a, b = mix(a, INK, 0.25), mix(b, INK, 0.35)
+        y, m = 256 - h, x + w / 2
+        for i in range(6):
+            x0, x1 = x + i * w / 6, x + (i + 1) * w / 6
+            q.p(a if i % 2 else b, (m, y), (x1, y + h * 0.5), (x0, y + h * 0.5))
+            q.r(b if i % 2 else a, x0, y + h * 0.5, w / 6 + 1, h * 0.5)
+        q.p((16, 8, 24), (m, y + h * 0.55), (m + 12, 258), (m - 12, 258))
+        q.l((206, 190, 170), 1, (m, y), (m, y - 12))
+        q.p(fire[t], (m + 1, y - 12), (m + 12, y - 8), (m + 1, y - 4))
+    for x in range(0, 480, 10):                                               # strings of bulbs
+        y = 196 + abs(x % 120 - 60) * -0.3 + 12
+        q.r(fire[x // 10 % 4], x, y, 3, 3)
+    q.r((20, 12, 30), 0, 254, 480, 16)
+    for i in range(70):
+        q.r(mix(fire[i % 4], INK, 0.4), rnd.randrange(480), rnd.randrange(255, 269), 2, 1)
+
+
+def pic_street(q, rnd):
+    """Maps 41-49: the empty street, seen from the middle of it."""
+    q.sky((34, 36, 54), (62, 64, 84), (112, 108, 118), 158)
+    q.r((38, 38, 54), 0, 158, 480, 112)
+    q.o((142, 136, 140), 240, 124, 26)
+    q.p((58, 58, 74), (0, 270), (228, 152), (252, 152), (480, 270))
+    for i in range(9):                                                        # cobbles, closer together far away
+        y = 154 + i * i * 1.8
+        q.l((44, 44, 60), 1, (240 - (y - 150) * 1.95, y), (240 + (y - 150) * 1.95, y))
+    for i in range(-5, 6):
+        q.l((44, 44, 60), 1, (240 + i * 2, 153), (240 + i * 42, 270))
+    q.p((92, 94, 114), (150, 236), (206, 230), (222, 238), (176, 246))        # a puddle holding the sky
+    size = (1.25, 0.86, 0.6, 0.42, 0.29, 0.2, 0.13)
+    for i in range(5, -1, -1):                                                # houses, far ones first
+        for s in (-1, 1):
+            a, b = size[i], size[i + 1] * 1.04
+            tall = 150 + (i * 53 + (s + 1) * 37) % 50
+            c = mix((30, 30, 46), (96, 92, 106), i / 6.5)
+            xa, xb = 240 + s * 230 * a, 240 + s * 230 * b
+            ya, yb, za, zb = 150 - tall * a, 150 - tall * b, 150 + 118 * a, 150 + 118 * b
+            q.p(mix(c, INK, 0.35), (xa, ya), (xb, yb), ((xa + xb) / 2, (ya + yb) / 2 - 58 * (a + b) / 2))       # gable
+            q.p(c, (xa, ya), (xb, yb), (xb, zb), (xa, za))
+            q.l(mix(c, INK, 0.45), 2, (xb, yb), (xb, zb))
+            for u, v in ((0.2, 0.24), (0.62, 0.24), (0.2, 0.52), (0.62, 0.52)):      # windows, boarded or broken
+                x0, x1 = xa + (xb - xa) * u, xa + (xb - xa) * (u + 0.2)
+                k0, k1 = a + (b - a) * u, a + (b - a) * (u + 0.2)
+                y0, y1 = 150 - tall * k0 + (tall + 118) * k0 * v, 150 - tall * k1 + (tall + 118) * k1 * v
+                h0, h1 = 44 * k0, 44 * k1
+                lit = i == 2 and s == 1 and u < 0.5 and v < 0.3
+                q.p((250, 206, 120) if lit else (14, 14, 26), (x0, y0), (x1, y1), (x1, y1 + h1), (x0, y0 + h0))
+                if not lit and i < 4:
+                    q.l(mix(c, (150, 130, 120), 0.35), 2 if i < 2 else 1, (x0, y0 + h0 * 0.25), (x1, y1 + h1 * 0.7))
+                    q.l(mix(c, (150, 130, 120), 0.35), 2 if i < 2 else 1, (x0, y0 + h0 * 0.8), (x1, y1 + h1 * 0.35))
+            x0, x1 = xa + (xb - xa) * 0.42, xa + (xb - xa) * 0.58
+            q.p((14, 14, 26), (x0, 150 + 30 * (a + b) / 2), (x1, 150 + 30 * (a + b) / 2), (x1, 150 + 118 * (a + (b - a) * 0.58)), (x0, 150 + 118 * (a + (b - a) * 0.42)))
+    for x, h, d in ((112, 118, 1), (374, 96, -1)):                            # lamps that went out
+        q.l((16, 16, 28), 3, (x, 240), (x, 240 - h))
+        q.l((16, 16, 28), 2, (x, 240 - h), (x + d * 12, 236 - h))
+        q.p((16, 16, 28), (x + d * 12 - 6, 238 - h), (x + d * 12 + 6, 238 - h), (x + d * 12 + 4, 252 - h), (x + d * 12 - 4, 252 - h))
+        q.r((74, 76, 92), x + d * 12 - 2, 241 - h, 4, 8)
+    q.l((18, 18, 30), 5, (24, 270), (30, 214), (20, 170))                     # one bare tree
+    q.l((18, 18, 30), 3, (30, 214), (52, 184), (56, 160))
+    q.l((18, 18, 30), 2, (26, 194), (6, 172))
+    q.l((18, 18, 30), 2, (46, 192), (68, 178))
+    for i in range(150):                                                      # it has started to snow
+        q.r((176, 176, 192), rnd.randrange(480), rnd.randrange(270), 1 + i % 3 // 2, 1 + i % 3 // 2)
+
+
+def pic_stage(q, rnd):
+    """Lumora: a theatre with the lights on."""
+    q.r((30, 12, 40), 0, 0, 480, 270)
+    for i in range(60):                                                       # painted night at the back of the stage
+        q.r((118, 88, 150), rnd.randrange(120, 360), rnd.randrange(30, 190), 2, 2)
+    for x, y, r in ((156, 74, 18), (326, 88, 13), (240, 44, 24)):             # props on strings
+        q.l((120, 100, 130), 1, (x, 0), (x, y - r))
+        q.o((214, 170, 90), x, y, r)
+        q.o((30, 12, 40), x + r * 0.45, y - r * 0.2, r * 0.8)
+    for x, y in ((186, 112), (298, 130), (206, 150)):
+        q.l((120, 100, 130), 1, (x, 0), (x, y))
+        q.p((214, 170, 90), (x, y - 8), (x + 3, y - 2), (x + 9, y), (x + 3, y + 3), (x, y + 9), (x - 3, y + 3), (x - 9, y), (x - 3, y - 2))
+    q.p((92, 52, 44), (0, 270), (0, 214), (480, 214), (480, 270))             # boards
+    for i in range(-9, 10):
+        q.l((58, 30, 32), 1, (240 + i * 22, 214), (240 + i * 44, 270))
+    q.r((140, 86, 60), 0, 214, 480, 2)
+    for a, b in ((132, 60), (348, 420), (240, 240)):                          # spotlights
+        q.d((206, 160, 120), 3, (a - 6, 16), (a + 6, 16), (b + 46, 250), (b - 46, 250))
+    for s in (0, 1):                                                          # the curtains
+        for i in range(9):
+            x = i * 13 if s == 0 else 467 - i * 13
+            w = 13
+            c = ((128, 22, 48), (164, 34, 62), (96, 14, 40))[i % 3]
+            drop = 232 - abs(i - 2) * 2
+            q.r(c, x, 0, w, drop)
+            q.r(mix(c, (255, 160, 150), 0.25), x + 4, 0, 2, drop)
+            q.r((214, 170, 90), x, drop - 5, w, 4)
+        x = 100 if s == 0 else 380
+        q.p((96, 14, 40), (x, 0), (x + (20 if s == 0 else -20), 0), (x + (6 if s == 0 else -6), 120), (x, 150))
+        q.r((214, 170, 90), 92 if s == 0 else 362, 142, 26, 6)
+        q.o((214, 170, 90), 112 if s == 0 else 368, 156, 5)
+    for i in range(9):                                                        # scalloped top
+        q.o((164, 34, 62), 24 + i * 54, 6, 30)
+        q.o((214, 170, 90), 24 + i * 54, 6, 30, 2)
+        q.o((128, 22, 48), 24 + i * 54, 2, 22)
+    q.r((96, 14, 40), 0, 0, 480, 8)
+    for i in range(16):                                                       # footlights, then a full house
+        q.g(15 + i * 30, 242, 12, (52, 36, 14))
+        q.r((255, 232, 160), 12 + i * 30, 240, 7, 4)
+    for i in range(26):
+        x, y = i * 19 + rnd.randrange(6), 262 + (i % 2) * 5
+        q.o((12, 6, 20), x, y, 9)
+        q.r((12, 6, 20), x - 11, y + 6, 22, 12)
+        if i % 5 == 1:
+            q.r((12, 6, 20), x - 5, y - 18, 10, 12)
+
+
+def pic_belfry(q, rnd):
+    """Tolla: the top of the tower, above the clouds."""
+    q.sky((34, 40, 86), (132, 74, 106), (226, 146, 92), 210)
+    for i in range(16):                                                       # a huge low sun
+        a = -math.pi + i * math.pi / 15
+        q.d((236, 178, 112), 3, (240, 176), polar(240, 176, a - 0.05, 330), polar(240, 176, a + 0.05, 330))
+    q.g(240, 160, 120, (60, 34, 14))
+    q.o((250, 206, 130), 240, 160, 72)
+    q.o((255, 228, 166), 236, 154, 58)
+    for x, h, w in ((118, 70, 9), (150, 46, 7), (336, 58, 8), (366, 84, 10), (402, 40, 6)):              # spires poking through
+        q.r((84, 56, 92), x - w, 196 - h, w * 2, h + 20)
+        q.p((84, 56, 92), (x - w - 3, 196 - h), (x + w + 3, 196 - h), (x, 168 - h))
+        q.r((255, 214, 130), x - 2, 206 - h, 4, 8)
+    for i in range(4):                                                        # a sea of clouds
+        c = mix((214, 142, 124), (70, 54, 100), i / 3)
+        for k in range(20):
+            x, r = -10 + k * 26 + rnd.randrange(14), 16 + rnd.randrange(14)
+            q.o(c, x, 204 + i * 18, r)
+            q.o(mix(c, (255, 224, 190), 0.3), x - 3, 200 + i * 18, r * 0.72)
+        q.r(c, 0, 206 + i * 18, 480, 70)
+    for x, y in ((92, 60), (106, 52), (120, 62), (354, 40), (370, 48), (388, 38)):                       # birds
+        q.l((40, 30, 60), 2, (x - 6, y - 3), (x, y), (x + 6, y - 3))
+    for s in (0, 1):                                                          # the arch we are standing in
+        x = 0 if s == 0 else 450
+        q.r((44, 38, 62), x, 0, 30, 270)
+        q.r((68, 58, 84), x + (24 if s == 0 else 0), 0, 6, 270)
+        for y in range(8, 270, 22):
+            q.r((30, 26, 46), x, y, 30, 2)
+        for i in range(8):
+            q.p((44, 38, 62), (0 if s == 0 else 480, 0), polar(240, 118, (math.pi if s == 0 else 0) + (i * 0.13 if s == 0 else -i * 0.13) + (0.35 if s == 0 else -0.35), 226), polar(240, 118, (math.pi if s == 0 else 0) + (i * 0.13 + 0.14 if s == 0 else -i * 0.13 - 0.14) + (0.35 if s == 0 else -0.35), 226), (240, 0))
+    q.r((44, 38, 62), 0, 0, 480, 9)
+    q.r((68, 58, 84), 0, 9, 480, 2)
+    q.r((44, 38, 62), 0, 252, 480, 18)
+    q.r((92, 78, 104), 0, 252, 480, 2)
+    for x in range(10, 480, 32):
+        q.r((30, 26, 46), x, 256, 2, 14)
+
+
+def pic_deck(q, rnd):
+    """Halcyon: on board the ghost ship."""
+    q.sky((4, 14, 24), (10, 40, 48), (40, 100, 96), 172)
+    for i in range(70):
+        q.r((150, 200, 196), rnd.randrange(480), rnd.randrange(130), 1, 1)
+    q.g(100, 58, 74, (18, 44, 40))
+    q.o((176, 214, 196), 100, 58, 42)
+    q.o((146, 188, 174), 88, 48, 9)
+    q.o((146, 188, 174), 116, 72, 6)
+    q.o((146, 188, 174), 112, 40, 4)
+    q.r((10, 34, 44), 0, 166, 480, 50)                                        # the still sea
+    for i in range(40):
+        q.r((70, 130, 122), rnd.randrange(480) if i > 16 else 70 + rnd.randrange(60), 168 + rnd.randrange(24), 5 + rnd.randrange(12), 1)
+    for x, d in ((142, -1), (342, 1)):                                        # masts, yards, torn sails and ratlines
+        for i in range(7):
+            q.l((22, 34, 40), 1, (x, 6 + i * 4), (x + d * (60 + i * 16), 196))
+        for i in range(9):
+            y = 44 + i * 18
+            q.l((22, 34, 40), 1, (x + d * (y - 6) * 0.32, y), (x + d * (y - 6) * 0.84, y))
+        q.p((92, 128, 124), (x - 66, 18), (x + 66, 18), (x + 58, 52), (x + 62, 84), (x + 40, 76), (x + 22, 92), (x + 4, 78), (x - 18, 94), (x - 36, 78), (x - 62, 88), (x - 56, 50))
+        q.p((66, 100, 100), (x + 10, 18), (x + 66, 18), (x + 58, 52), (x + 62, 84), (x + 40, 76), (x + 22, 60))
+        q.l((40, 66, 68), 1, (x - 40, 20), (x - 34, 74))
+        q.p((10, 40, 48), (x - 26, 40), (x - 14, 46), (x - 20, 62), (x - 30, 54))
+        q.r((48, 38, 42), x - 5, 0, 10, 226)
+        q.r((78, 62, 62), x - 3, 0, 2, 226)
+        q.r((48, 38, 42), x - 72, 14, 144, 5)
+    q.p((58, 46, 48), (0, 270), (0, 214), (480, 214), (480, 270))             # the deck
+    for i in range(-12, 13):
+        q.l((34, 28, 32), 1, (240 + i * 26, 214), (240 + i * 46, 270))
+    for y in (222, 234, 250):
+        for i in range(12):
+            q.r((34, 28, 32), i * 44 + y % 7 * 5, y, 8, 1)
+    q.r((74, 60, 58), 0, 186, 480, 6)                                         # the rail
+    for x in range(4, 480, 15):
+        q.p((62, 50, 50), (x - 2, 192), (x + 3, 192), (x + 5, 202), (x + 3, 214), (x - 2, 214), (x - 4, 202))
+    q.r((74, 60, 58), 0, 212, 480, 4)
+    q.o((92, 66, 50), 424, 228, 26, 4)                                        # the wheel
+    for i in range(8):
+        a = i * math.pi / 4 + 0.2
+        q.l((92, 66, 50), 3, (424, 228), polar(424, 228, a, 34))
+    q.o((150, 116, 70), 424, 228, 7)
+    for x, y in ((24, 178), (206, 178), (276, 178), (466, 178)):              # ghost lights
+        q.g(x, y, 24, (14, 54, 46))
+        q.r((30, 26, 32), x - 5, y - 8, 11, 16)
+        q.r((150, 250, 216), x - 3, y - 5, 7, 10)
+    for y, k in ((158, 5), (176, 3), (206, 3), (244, 2)):                     # fog
+        q.d((112, 158, 150), k, (0, y), (480, y - 6), (480, y + 6), (0, y + 12))
+
+
+def pic_tent(q, rnd):
+    """Marquee and Maestro: inside the hungry tent."""
+    q.r((40, 14, 34), 0, 0, 480, 270)
+    for i in range(24):                                                       # the canvas, gathered at the top
+        a0, a1 = i * math.pi / 24, (i + 1) * math.pi / 24
+        c = (112, 26, 48) if i % 2 else (150, 128, 112)
+        q.p(mix(c, INK, 0.2 + abs(i - 11.5) * 0.02), (240, -34), polar(240, -34, a0, 420), polar(240, -34, a1, 420))
+        q.l((52, 16, 34), 1, (240, -34), polar(240, -34, a1, 420))
+    for i in range(5):                                                        # rows of empty seats, curving round
+        y, c = 168 + i * 15, mix((70, 30, 52), (24, 12, 28), i / 5)
+        row = [(x, y + abs(x - 240) * 0.05 + (x - 240) * (x - 240) * -0.0004) for x in range(0, 490, 20)]
+        q.p(c, *row, (480, 270), (0, 270))
+        for x in range(6 + i % 2 * 8, 480, 17):
+            yy = y + abs(x - 240) * 0.05 + (x - 240) * (x - 240) * -0.0004
+            q.r(mix(c, (190, 70, 80), 0.35), x, yy - 9, 11, 10)
+            q.r(mix(c, INK, 0.4), x + 1, yy - 1, 9, 3)
+    ring = [(240 + math.cos(k * math.pi / 16) * 214, 262 + math.sin(k * math.pi / 16) * 30) for k in range(32)]
+    edge = [(240 + math.cos(k * math.pi / 16) * 200, 262 + math.sin(k * math.pi / 16) * 24) for k in range(32)]
+    q.p((196, 62, 70), *ring)
+    for k in range(17, 32, 2):
+        q.p((226, 204, 170), ring[k - 1], ring[k], edge[k], edge[k - 1])
+    q.p((128, 92, 66), *edge)
+    for i in range(60):
+        q.r((104, 72, 56), 80 + rnd.randrange(320), 246 + rnd.randrange(24), 3, 1)
+    for x, y in ((66, 86), (414, 70)):                                        # trapezes, still swinging
+        q.l((200, 186, 170), 1, (x + 30, 0), (x - 12, y))
+        q.l((200, 186, 170), 1, (x + 54, 0), (x + 12, y))
+        q.r((226, 190, 100), x - 15, y, 30, 3)
+    for x, s in ((20, 1), (460, -1)):                                         # poles and spotlights
+        q.r((52, 34, 50), x - 4, 0, 8, 250)
+        for y in range(0, 250, 16):
+            q.r((196, 62, 70), x - 4, y, 8, 7)
+        q.d((250, 220, 160), 3, (x + s * 8, 26), (x + s * 8, 34), (240 - s * 10, 262), (240 + s * 110, 246))
+        q.r((24, 14, 26), x - 9, 22, 18, 13)
+        q.r((255, 240, 190), x + (7 if s == 1 else -9), 24, 3, 9)
+    for i in range(3):                                                        # bulbs
+        for x in range(0, 481, 16):
+            y = 24 + i * 26 + (x - 240) * (x - 240) * 0.0005 * (i + 1)
+            q.r((255, 226, 130) if (x // 16 + i) % 3 else (120, 230, 190), x, y, 3, 3)
+
+
+def pic_bridge(q, rnd):
+    """Elowen: the bridge that went with the flood."""
+    q.sky((6, 8, 24), (18, 22, 54), (52, 58, 100), 180)
+    for i in range(9):                                                        # the wind has a shape tonight
+        wind = [polar(240, 70, k * 0.22 + i * 0.7, 26 + k * 6 + i * 9) for k in range(16)]
+        q.l((36, 42, 84) if i % 2 else (28, 32, 68), 2 + i % 3, *wind)
+    hill = [(x, 158 - math.sin(x * 0.0065) * 34 - math.sin(x * 0.05) * 3) for x in range(0, 490, 10)]
+    q.p((16, 16, 38), *hill, (480, 200), (0, 200))
+    for i in range(26):                                                       # the town on the hill, all dark but one
+        x = 6 + i * 18
+        y = 160 - math.sin(x * 0.0065) * 34
+        h = 10 + rnd.randrange(12)
+        q.r((12, 12, 30), x, y - h, 14, h + 8)
+        q.p((12, 12, 30), (x - 2, y - h), (x + 7, y - h - 9), (x + 16, y - h))
+    q.g(389, 126, 16, (60, 40, 14))
+    q.r((255, 214, 130), 387, 124, 4, 5)
+    q.r((14, 20, 44), 0, 186, 480, 84)                                        # the flood
+    for i in range(130):
+        y = 188 + rnd.randrange(80)
+        q.r(mix((60, 74, 122), (14, 20, 44), rnd.random() * 0.7), rnd.randrange(480), y, 6 + rnd.randrange(24), 1)
+    stone, lite, dark = (54, 54, 78), (84, 84, 110), (32, 32, 52)
+    q.p(stone, (0, 270), (0, 148), (108, 140), (150, 142), (160, 152), (152, 160), (164, 170), (150, 180), (146, 206), (138, 270))
+    q.p(stone, (480, 270), (480, 148), (372, 140), (344, 142), (330, 150), (338, 160), (324, 172), (336, 184), (342, 214), (348, 270))
+    for x in (58, 424):                                                       # arches with the river under them
+        q.o(lite, x, 226, 43)
+        q.o((14, 20, 44), x, 226, 38)
+        q.r((14, 20, 44), x - 38, 226, 76, 44)
+        q.r(lite, x - 43, 226, 5, 44)
+        q.r(lite, x + 38, 226, 5, 44)
+        for i in range(12):
+            q.r((60, 74, 122), x - 34 + rnd.randrange(50), 236 + rnd.randrange(32), 5 + rnd.randrange(12), 1)
+    for i in range(70):                                                       # stones
+        s = i % 2
+        q.r(dark if i % 3 else lite, (4 + rnd.randrange(130)) if s == 0 else (346 + rnd.randrange(126)), 152 + rnd.randrange(26), 7, 1)
+    q.p(lite, (0, 142), (110, 134), (146, 136), (146, 142), (108, 140), (0, 149))
+    q.p(lite, (480, 142), (370, 134), (348, 136), (348, 142), (372, 140), (480, 149))
+    for x, y, r in ((176, 214, 6), (190, 236, 9), (306, 226, 7), (290, 250, 10), (214, 256, 6)):         # what fell
+        q.p(stone, (x - r, y), (x - r * 0.4, y - r), (x + r * 0.8, y - r * 0.7), (x + r, y + r * 0.3), (x, y + r * 0.6))
+        q.r((92, 108, 156), x - r - 3, y + r * 0.5, r * 2 + 6, 1)
+    for x, y, on in ((24, 140, 0), (118, 134, 0), (362, 134, 1), (456, 140, 1)):      # her lamps: out on this side, lit on that one
+        q.l((14, 12, 26), 3, (x, y), (x, y - 58))
+        q.p((14, 12, 26), (x - 9, y - 72), (x + 9, y - 72), (x, y - 82))
+        if on:
+            q.g(x, y - 64, 34, (74, 48, 18))
+        q.p((255, 214, 130) if on else (40, 42, 66), (x - 7, y - 71), (x + 7, y - 71), (x + 4, y - 57), (x - 4, y - 57))
+    q.l((14, 12, 26), 3, (102, 140), (98, 92))                                # the ladder she left behind
+    q.l((14, 12, 26), 3, (112, 140), (110, 92))
+    for i in range(6):
+        q.l((14, 12, 26), 2, (101 - i * 0.6, 134 - i * 8), (111, 134 - i * 8))
+    for i in range(120):
+        q.r((150, 160, 206), rnd.randrange(480), rnd.randrange(270), 1, 1 + i % 2)
+
+
+# One picture for each song and one for each boss: how to paint it, and its colours for the ring
+# (inside, outline) and for what drifts past.
+PICTURES = {
+    "glamour": (pic_city, ((26, 14, 52), (150, 62, 150), (240, 110, 170))),
+    "hopes": (pic_tower, ((18, 34, 46), (92, 130, 140), (230, 190, 110))),
+    "hero": (pic_storm, ((8, 26, 42), (70, 124, 140), (150, 196, 204))),
+    "megalo": (pic_fair, ((24, 12, 44), (130, 70, 140), (250, 190, 110))),
+    "asgore": (pic_street, ((34, 34, 52), (124, 122, 144), (210, 210, 222))),
+    10: (pic_stage, ((36, 12, 40), (170, 60, 90), (250, 210, 130))),
+    20: (pic_belfry, ((44, 34, 74), (220, 140, 110), (255, 220, 170))),
+    30: (pic_deck, ((6, 28, 36), (80, 150, 140), (170, 240, 214))),
+    40: (pic_tent, ((44, 12, 36), (180, 70, 80), (255, 220, 130))),
+    50: (pic_bridge, ((10, 12, 34), (84, 96, 160), (180, 190, 236))),
+}
+
+
+def picture_of(n):
+    """Bosses have a picture of their own; other maps share the one of their song."""
+    return n if n in BOSSES else song_key(n)
+
+
+for _n in range(1, MAX_LEVEL + 1):
+    SKIES.append(PICTURES[picture_of(_n)][1])
 
 
 def make_sky(idx):
-    """Dithered dusk sky, moon, clouds and the rooftops of the town."""
+    """The picture of a map, or for the menus: dusk over the rooftops of the town."""
+    s = pygame.Surface((W, H))
+    if idx > MAP_SKY:
+        rnd = random.Random(7)
+        PICTURES[picture_of(idx - MAP_SKY)][0](Brush(s, rnd), rnd)
+        return s
     rnd = random.Random(idx * 7 + 3)
     top, mid, low = SKIES[idx]
-    s = pygame.Surface((W, H))
     steps = 9
     ramp = [mix(top, mid, i / 5) if i < 5 else mix(mid, low, (i - 5) / 4) for i in range(steps + 1)]
     ramp = [mix(c, INK, 0.38) for c in ramp]
@@ -869,30 +1205,16 @@ def make_sky(idx):
     for _ in range(90):
         x, y = rnd.randrange(W), rnd.randrange(130)
         s.set_at((x, y), mix(top, CREAM, rnd.uniform(0.3, 0.8)))
-    level = idx - MAP_SKY if idx > MAP_SKY else 0
-    chapter = (level - 1) // 10 if level else 0
-    mx, my, mr = (398, 52, 17) if not level else (rnd.randrange(386, 446), rnd.randrange(26, 60), rnd.randrange(10, 22))
-    glow(s, mx, my, mr * 2 + 10, mix(INK, low, 0.25))
-    pygame.draw.circle(s, mix(CREAM, low, 0.25), (mx, my), mr)
-    pygame.draw.circle(s, mix(CREAM, low, 0.45), (mx - 5, my - 4), 4)
-    pygame.draw.circle(s, mix(CREAM, low, 0.45), (mx + 6, my + 5), 3)
-    if level % 3 == 2:                     # some nights the moon is a crescent
-        pygame.draw.circle(s, mix(ramp[2], low, 0.12), (mx + mr // 2, my - mr // 4), mr - 1)
-    if level and level % 4 == 0:           # and some have ribbons of light
-        for x in range(0, W, 2):
-            y = 60 + math.sin(x * 0.02 + level) * 18 + math.sin(x * 0.05) * 6
-            for q in range(5):
-                s.fill(mix(s.get_at((x, int(y) + q * 5))[:3], low, 0.34 - q * 0.06), (x, int(y) + q * 5, 2, 5))
+    glow(s, 398, 52, 44, mix(INK, low, 0.25))
+    pygame.draw.circle(s, mix(CREAM, low, 0.25), (398, 52), 17)
+    pygame.draw.circle(s, mix(CREAM, low, 0.45), (393, 48), 4)
+    pygame.draw.circle(s, mix(CREAM, low, 0.45), (404, 57), 3)
     for layer in range(3):
-        col = mix(mid, low, 0.15 + layer * 0.2)
-        col = mix(col, INK, 0.30)
+        col = mix(mix(mid, low, 0.15 + layer * 0.2), INK, 0.30)
         for _ in range(4):
             x, y, w = rnd.randrange(-40, W), 78 + layer * 34 + rnd.randrange(16), rnd.randrange(50, 120)
             for k in range(4):
                 s.fill(col, (x + k * w // 9, y - k * 3, w - k * w // 4, 3))
-    if level:
-        paint_land(s, level, chapter, mid, low, rnd)
-        return s
     for layer, (base, shade) in enumerate(((206, 0.55), (226, 0.75))):
         col = mix(mid, INK, shade)
         x = -10
@@ -935,9 +1257,10 @@ class Art:
         self.sky = {}
 
     def bg(self, i):
-        if i not in self.sky:
-            self.sky[i] = make_sky(i)
-        return self.sky[i]
+        key = picture_of(i - MAP_SKY) if i > MAP_SKY else -i      # maps with the same song share one picture
+        if key not in self.sky:
+            self.sky[key] = make_sky(i)
+        return self.sky[key]
 
 
 ART = None
@@ -3709,6 +4032,8 @@ class Game:
     def draw_levels(self, s):
         n = self.sel + 1
         self.backdrop(s, self.sky_of(n))
+        s.fill(INK, (37, 3, 406, 135))
+        s.fill(INK, (41, 249, 398, 17))
         text(s, CHAPTERS[self.sel // 10][1], 41, 8, AMBER, 2)
         for i in range(MAX_LEVEL):
             x, y, on = 41 + (i % 10) * 40, 28 + (i // 10) * 22, i == self.sel
@@ -3905,9 +4230,12 @@ class Game:
         ids = foe_ids(n)
         for i, k in enumerate(ids):
             draw_foe(s, k, 240 if len(ids) == 1 else (150, 330)[i], 104, self.t + i, 0, self.t * 0.8)
-        text(s, "MAP %d - %s" % (n, NAMES[n]), 240, 12, DIM, 1, "c")
-        text(s, foe_names(n), 240, 24, EMBER if n in BOSSES else AMBER, 2, "c")
-        text(s, foe[1] if len(ids) == 1 else foe[1] + " AND " + FOES[ids[1]][1], 240, 42, CREAM, 1, "c")
+        about = foe[1] if len(ids) == 1 else foe[1] + " AND " + FOES[ids[1]][1]
+        w = max(text_w(foe_names(n), 2), text_w(about), text_w("MAP %d - %s" % (n, NAMES[n]))) + 28
+        panel(s, 240 - w // 2, 3, w, 52, EMBER if n in BOSSES else DIM)
+        text(s, "MAP %d - %s" % (n, NAMES[n]), 240, 11, DIM, 1, "c")
+        text(s, foe_names(n), 240, 22, EMBER if n in BOSSES else AMBER, 2, "c")
+        text(s, about, 240, 40, CREAM, 1, "c")
         panel(s, 60, 186, 360, 66, EMBER if n in BOSSES else CREAM)
         msg, left = self.talk_text(), int(self.st * 40)
         who = self.pages()[self.page][0]
@@ -3947,7 +4275,7 @@ class Game:
         if not (self.two and self.stage()):
             self.draw_combo(s)
         if self.mode == "mirror":
-            text(s, "MIRROR: LEFT AND RIGHT SWAPPED", CX, 246 if self.two else 6, TEAL, 1, "c")
+            label(s, "MIRROR: LEFT AND RIGHT SWAPPED", CX, 246 if self.two else 6, TEAL)
         if self.phase in ("command", "impact"):
             for p in self.players:
                 self.draw_command(s, p)
@@ -4066,6 +4394,7 @@ class Game:
                     text(s, str(n), x - w // 2 + ox, y - lift + oy, INK, k, "l", False)
             text(s, str(n), x - w // 2, y - lift, (255, 252, 236) if p.kick > 0.6 or n >= 25 else col, k, "l", False)
             under = y + 7 * k + 4
+            s.fill(INK, (x - 38, under - 2, 76, 33) if k == 4 else (x - 17, under - 2, 34, 11))
             if k == 4:
                 text(s, "COMBO", x, under, col, 1, "c")
                 text(s, "SCORE X%.1f" % combo_score(n), x, under + 11, CREAM, 1, "c")
@@ -4275,7 +4604,7 @@ class Game:
         text(s, "ENDLESS" if self.endless else "%d/%d" % (p.hp, full), 462, 202,
              CREAM if p.hp > full * 0.3 else (255, 90, 90), 1, "r")
         if self.admin:
-            text(s, "ADMIN RUN", 424, 232, EMBER, 1, "c")
+            label(s, "ADMIN RUN", 424, 232, EMBER)
         s.fill((60, 30, 52), (386, 213, 76, 5))
         s.fill(CREAM, (386, 213, int(76 * p.hp_show / full), 5))
         s.fill(EMBER, (386, 213, int(76 * p.hp / full), 5))
@@ -4308,9 +4637,9 @@ class Game:
 
     def draw_result(self, s):
         self.backdrop(s, self.sky_of(self.level))
-        text(s, "STORM WEATHERED!", 240, 18, AMBER, 2, "c")
+        label(s, "STORM WEATHERED!", 240, 14, AMBER, 2)
         if self.mode == "mirror":
-            text(s, "MIRROR MODE", 240, 36, TEAL, 1, "c")
+            label(s, "MIRROR MODE", 240, 34, TEAL)
         panel(s, 90, 44, 300, 116)
         rows = (("SCORE", self.sides[0].score), ("PERFECT", self.sides[0].perfect), ("GOOD", self.sides[0].good), ("MISSED", self.sides[0].miss),
                 ("BEST COMBO", self.sides[0].maxcombo), ("BLOCKED", "%.1f%%" % self.sides[0].accuracy()))
@@ -4334,7 +4663,7 @@ class Game:
                 up = "LEVEL UP!" if self.t % 2 < 1 else "HP %d > %d" % (flame_hp(self.was), flame_hp(now))
                 text(s, up, 328, 145, TEAL, 1, "c")
             self.xp_bar(s, 106, 150, 156)
-        text(s, '%s: %s' % (FOES[self.level][0], FOES[self.level][4]), 240, 163, CREAM, 1, "c")
+        label(s, '%s: %s' % (FOES[self.level][0], FOES[self.level][4]), 240, 163)
         items = ("NEXT MAP", "PLAY AGAIN", "MAPS") if self.playable(self.level + 1) else ("PLAY AGAIN", "MAPS")
         self.menu_box(s, items, 172)
         draw_hero(s, 64, 214, self.t)
@@ -4343,8 +4672,8 @@ class Game:
     def draw_duel(self, s):
         self.backdrop(s, self.sky_of(self.level))
         w = self.winner
-        text(s, "IT IS A DRAW!" if w is None else "PLAYER %d WINS!" % (w + 1), 240, 16, CREAM if w is None else P_COL[w], 3, "c")
-        text(s, self.why, 240, 42, CREAM, 1, "c")
+        label(s, "IT IS A DRAW!" if w is None else "PLAYER %d WINS!" % (w + 1), 240, 13, CREAM if w is None else P_COL[w], 3)
+        label(s, self.why, 240, 44)
         for i, p in enumerate(self.sides):
             x = 40 + i * 206
             panel(s, x, 58, 194, 112, P_COL[i] if w in (i, None) else DIM)
