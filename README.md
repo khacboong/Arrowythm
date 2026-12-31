@@ -29,8 +29,10 @@ python3 strontythm.py
 
 A map ends when the foe runs out of HP. Guard for 15 seconds, then the song pauses and you choose:
 
-- **Strike**: stop the spark in the middle of the diagonal. Closer to the middle does more damage. No foe goes down in fewer than 4 hits.
-- **Bag**: eat fruit you caught. Apple 10 HP, butterscotch 18, ice cream 30, golden apple all of it. Fruit arrows never hurt.
+- **Strike**: pick a foe, then stop the spark in the middle of the diagonal. Closer to the middle does more damage. No foe goes down in fewer than 4 hits.
+- **Bag**: eat fruit you caught. Apple 10 HP, butterscotch 18, ice cream 30, golden apple all of it. Only apples grow at first: butterscotch starts on map 11, ice cream on 21, golden apples on 31. Fruit arrows never hurt. They are rare, land on the beat, and turn up somewhere new every run. The bag is saved and works on every map.
+
+Nine maps (23, 26, 29, 33, 35, 38, 44, 47 and the boss on 40) have two foes. You guard two lanterns by yourself there: WASD for the left, arrow keys for the right, with a slower beat shared between them.
 
 Every turn is one attack style with a set pattern of arrows (see `STYLES`), and every few turns there is a special attack (`SPECIALS`).
  Beat a map to open the next one.
@@ -47,7 +49,7 @@ A playable tutorial with an endless flame starts the first time you press Play. 
 
 ### Saves
 
-Scores, XP, opened maps, settings and your last map save automatically:
+Scores, XP, opened maps, your fruit bag, settings and your last map save automatically:
 
 - macOS: `~/Library/Application Support/Strontythm/save.json`
 - Windows: `%APPDATA%\Strontythm\save.json`

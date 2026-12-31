@@ -4,6 +4,7 @@ Run:  python3 strontythm.py        (needs pygame-ce or pygame)
 Turn: arrow keys / WASD           Confirm: Z / Enter / Space
 Back or pause: X / Esc            Fullscreen: F
 """
+import colorsys
 import json
 import math
 import os
@@ -132,11 +133,12 @@ def flame_hp(lv):
 # ==================================================================== FIGHT ==
 TURN = 15                  # seconds of arrows before you may act
 MIN_HITS = 4               # no foe can go down in fewer strikes than this
-BAG_SIZE = 8
+BAG_SIZE = 20              # the bag is saved and goes with you to every map
 # fruit: name, HP it heals (0 = all of it), how often it is picked
 FOOD = {"apple": ("APPLE", 10, 50), "scotch": ("BUTTERSCOTCH", 18, 28), "cone": ("ICE CREAM", 30, 17),
         "golden": ("GOLDEN APPLE", 0, 5)}
-FOOD_CHANCE = 0.45         # of one fruit arrow in a normal turn
+FOOD_FROM = {"apple": 1, "scotch": 11, "cone": 21, "golden": 31}     # first map each one appears on
+FOOD_CHANCE = 0.2          # of a fruit arrow in a turn: never more than one, and rarer than rare arrows
 
 
 def attack_power(lv):
@@ -248,7 +250,7 @@ FOES = [None,
      "NOBODY MOVES ME NOW! NOT YOU! NOT THE MUSIC! ...OH NO, THE MUSIC.", "I DANCED BECAUSE I WANTED TO."),
     ("GLIMMER", "THE CRACKED MIRROR", "SHOWS YOU EXACTLY AS YOU ARE, BUT SLIGHTLY MORE DISAPPOINTED.",
      "LOOK. A LITTLE FLAME PRETENDING IT IS NOT AFRAID. WE LOOK JUST ALIKE.", "YOU LOOK... BRAVER THAN ME."),
-    ("MARQUEE", "BOSS: THE HUNGRY TENT", "THE FAIR LEFT TOWN. THE TENT DID NOT. IT HAS KEPT THE SHOW GOING ALONE. IT CAN TAKE A BEATING.",
+    ("MARQUEE", "BOSS: THE HUNGRY TENT", "THE FAIR LEFT TOWN. THE TENT DID NOT. ITS RINGMASTER STAYED TOO.",
      "STEP RIGHT IN! ONE NIGHT ONLY! EVERY NIGHT! THE CROWD IS GONE BUT THE SHOW! MUST! GO! ON!", "SHOW'S OVER. YOU CAN GO HOME NOW."),
     ("MUGGINS", "THE COLD TEA", "POURED FOR SOMEONE WHO SAID THEY WOULD ONLY BE A MINUTE.",
      "SHH. THEY ARE COMING BACK. I AM STILL A LITTLE BIT WARM. FEEL.", "TWO SUGARS. PLEASE REMEMBER."),
@@ -330,6 +332,37 @@ DUO = [None,
      "YOU FOUND A FRIEND. ALL THOSE NIGHTS, I WAS SO AFRAID YOU WERE ALONE.",
      "I WANT TO STOP. I DO. BUT THE WIND WILL NOT LET GO OF MY COAT. HOLD ON TO EACH OTHER. PROMISE ME."),
 ]
+FOES.append(("MAESTRO", "THE EMPTY RINGMASTER", "A TAILCOAT, A TOP HAT, AND NOBODY INSIDE.",
+             "PLACES, EVERYONE! PLACES! THE TENT EATS, I BOW, AND YOU, LITTLE SPOTLIGHT, FALL!", "...AND, SCENE."))
+MAESTRO = len(FOES) - 1
+# Maps with two foes: the partner, what they say first, and what the last one standing says.
+PAIRS = {
+    23: (11, "I CAME FOR THE INK! I STAYED FOR THE VIOLENCE!", "YOU BROKE UP THE BAND! UNFORGIVABLE!"),
+    26: (13, "I POINT, SHE SHINES! OR IS IT THE OTHER WAY ROUND?", "NOW I REALLY AM LOST. THANKS A LOT."),
+    29: (22, "WE WENT DOWN TOGETHER. WE COME UP TOGETHER.", "ALWAYS IN PAIRS. YOU WILL PAY FOR THAT."),
+    33: (12, "HAPPY? SAD? I CAN DO SEVEN MORE THAN THAT!", "I AM DELIGHTED. NO. NO, I AM NOT."),
+    35: (17, "HE GOES BACK AND FORTH! I GO ROUND AND ROUND!", "WE WERE GOING TO RACE HOME TOGETHER!"),
+    38: (31, "HE LOST HIS STRINGS! I LOST MY BOX! SURPRISE!", "SOLO ACT, THEN. FINE. FINE!"),
+    40: (MAESTRO, FOES[MAESTRO][3], "TWO HUNDRED SHOWS TOGETHER. TWO HUNDRED! ENCORE!"),
+    44: (8, "SHH... I KEEP THE NIGHT LIGHT ON... ZZZ...", "OH. IT IS SO QUIET NOW."),
+    47: (5, "I KEEP TIME FOR HER. BADLY. SHE NEVER MINDED.", "ONE OF US ALWAYS HAD TO STOP FIRST."),
+}
+PAIR_SLOW = 0.65           # one player guarding two lanterns gets this share of the arrows
+
+
+def foe_ids(n):
+    return [n, PAIRS[n][0]] if n in PAIRS else [n]
+
+
+def foe_names(n):
+    return " + ".join(FOES[k][0] for k in foe_ids(n))
+
+
+def foe_share(n):
+    """HP of each foe on a map. Two together have more than one alone."""
+    return round(foe_hp(n) * (0.62 if n in PAIRS else 1))
+
+
 ROUND_TALK = {(10, 2): ("ENCORE!", "DID YOU THINK THAT WAS THE WHOLE SHOW, DARLING?"),
               (20, 2): ("SECOND TOLL", "THE CRACK WIDENS. SOMETHING BRIGHT IS INSIDE. AGAIN. LOUDER."),
               (30, 2): ("ABOUT SHIP!", "I TURNED BACK ONCE. I WOULD DO IT AGAIN. EVERY TIME. EVERY TIME!"),
@@ -411,6 +444,7 @@ JABS = [(),
      "I WAS NEARLY THERE. I WAS SO NEARLY THERE.", "IT WAS NEVER ANYBODY'S FAULT. WAS IT?", "TELL ME THE OTHERS GOT OUT. TELL ME AGAIN.", "I AM NOT ANGRY. I AM JUST SO TIRED OF MISSING YOU."),
 ]
 
+JABS.append(("AND FOR MY NEXT TRICK, YOU VANISH!", "NOBODY IN THE SUIT, NOBODY IN THE SEATS. AND STILL, WE BOW!", "I HAVE NO FACE AND I CAN STILL TELL YOU ARE LOSING."))
 
 MODES = ["normal", "mirror", "duet"]
 MODE_INFO = {"normal": "ONE LANTERN, ONE SHIELD.", "mirror": "LEFT AND RIGHT KEYS ARE SWAPPED!",
@@ -461,6 +495,21 @@ SKIES = [((26, 22, 58), (92, 58, 112), (226, 126, 96)), ((12, 26, 56), (28, 80, 
          ((10, 24, 44), (20, 66, 96), (80, 150, 190)), ((18, 10, 40), (74, 24, 96), (70, 190, 150)),
          ((24, 28, 46), (62, 68, 98), (160, 150, 160)), ((8, 8, 20), (22, 24, 48), (86, 96, 140)),
          ((52, 40, 92), (190, 104, 116), (255, 206, 130))]
+
+
+
+def _tint(c, turn, light):
+    h, l, sat = colorsys.rgb_to_hls(*(v / 255 for v in c))
+    return tuple(int(255 * v) for v in colorsys.hls_to_rgb((h + turn) % 1, max(0.0, min(1.0, l * light)), sat))
+
+
+# Every map has its own sky: the chapter's mood, turned a little further round the colour wheel.
+for _n in range(1, 51):
+    _k, _c = (_n - 1) % 10, (_n - 1) // 10
+    _base = SKIES[(0, 1, 4, 5, 6)[_c]] if _n < 50 else SKIES[7]
+    _turn = 0 if _n == 50 else (_k * 0.37 % 1 - 0.5) * (0.42, 0.34, 0.26, 0.5, 0.2)[_c]
+    SKIES.append(tuple(_tint(c, _turn, 0.92 + (_k * 3 % 5) * 0.06) for c in _base))
+MAP_SKY = 8                # SKIES[MAP_SKY + n] belongs to map n
 
 # ============================================================ PIXEL FONT ====
 _F = """A0E11111F111111 B1E11111E11111E C0E11101010110E D1E11111111111E E1F10101E10101F F1F10101E101010
@@ -545,10 +594,13 @@ def sprite(rows, pal):
 
 
 _glow = {}
+_mini = None               # small canvas for foes drawn at half size
 
 
 def glow(dst, x, y, r, col):
     """Stepped additive light, so it still looks like pixel art."""
+    if dst is _mini:                       # light needs a solid background to fall on
+        return
     key = (r, col)
     if key not in _glow:
         if len(_glow) > 200:
@@ -576,6 +628,213 @@ def panel(dst, x, y, w, h, edge=CREAM, fill=INK):
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
+class Brush:
+    """Draws one map's landmark. x is measured from its middle, y upwards from the ground."""
+
+    def __init__(self, s, x, y, col, lite, dark):
+        self.s, self.x, self.y, self.c, self.l, self.k = s, x, y, col, lite, dark
+
+    def p(self, *pts, c=None):
+        poly(self.s, c or self.c, [(self.x + a, self.y - b) for a, b in pts])
+
+    def b(self, a, b, w, h, c=None):
+        self.s.fill(c or self.c, (int(self.x + a), int(self.y - b - h), int(w), int(h)))
+
+    def o(self, a, b, r, c=None, w=0):
+        pygame.draw.circle(self.s, c or self.c, (int(self.x + a), int(self.y - b)), int(r), w)
+
+    def n(self, *pts, c=None, w=3):
+        pygame.draw.lines(self.s, c or self.c, False, [(int(self.x + a), int(self.y - b)) for a, b in pts], w)
+
+
+def landmark(q, n):
+    p, b, o, l, lite, dark = q.p, q.b, q.o, q.n, q.l, q.k
+    if n == 1:      # steeple with a bare vane post
+        b(-16, 0, 32, 110), p((-20, 110), (20, 110), (0, 172)), l((0, 172), (0, 200)), l((-12, 190), (12, 190)), b(-4, 80, 8, 14, lite)
+    elif n == 2:    # water tower
+        for a in (-22, 0, 22): l((a, 0), (a * 0.8, 110))
+        l((-22, 40), (20, 80), w=2), b(-28, 110, 56, 50), p((-32, 160), (32, 160), (0, 186)), b(-28, 130, 56, 3, dark)
+    elif n == 3:    # factory chimneys
+        for a, h in ((-30, 130), (-6, 180), (18, 150)): b(a, 0, 16, h), b(a - 2, h, 20, 5), b(a, h - 14, 16, 4, dark), o(a + 12, h + 14, 7, dark), o(a + 20, h + 26, 9, dark)
+    elif n == 4:    # washing lines
+        l((-40, 0), (-40, 170), w=4), l((40, 0), (40, 185), w=4)
+        for k in range(3): l((-40, 160 - k * 34), (0, 150 - k * 34), (40, 170 - k * 34), w=1), [b(-34 + i * 17, 132 - k * 34 + (i % 2) * 3, 11, 16, lite if (i + k) % 3 == 0 else None) for i in range(4)]
+    elif n == 5:    # clock tower
+        b(-20, 0, 40, 150), p((-25, 150), (25, 150), (0, 196)), o(0, 124, 16, lite), l((0, 124), (0, 135), c=dark, w=2), l((0, 124), (8, 120), c=dark, w=2)
+    elif n == 6:    # flagpoles with streamers
+        for a, h in ((-30, 150), (0, 196), (30, 168)): l((a, 0), (a, h)), p((a, h), (a + 26, h - 7), (a, h - 14), c=lite if a == 0 else None)
+    elif n == 7:    # a tree of umbrellas
+        l((0, 0), (0, 160), w=7), l((0, 80), (-28, 120)), l((0, 100), (28, 140))
+        for a, h, r in ((0, 168, 30), (-30, 126, 22), (30, 146, 20)): p((a - r, h - 6), (a - r * 0.6, h + 10), (a, h + 18), (a + r * 0.6, h + 10), (a + r, h - 6)), p((a, h + 18), (a + r * 0.3, h - 6), (a - r * 0.3, h - 6), c=lite)
+    elif n == 8:    # moon-topped observatory
+        b(-26, 0, 52, 90), o(0, 90, 26), p((0, 90), (30, 140), (38, 134), (10, 84)), o(4, 176, 14, lite), o(10, 180, 12, q.sky)
+    elif n == 9:    # neon billboard
+        l((-24, 0), (-24, 110)), l((24, 0), (24, 110)), b(-40, 100, 80, 70), b(-36, 104, 72, 62, dark), [b(-28, 150 - i * 14, 56 - i * 12, 5, lite) for i in range(3)]
+    elif n == 10:   # stage arch
+        b(-44, 0, 10, 150), b(34, 0, 10, 150), b(-48, 150, 96, 12), [p((a, 150), (a - 14, 40), (a + 14, 40), c=q.haze) for a in (-24, 0, 24)], [o(a, 148, 5, lite) for a in (-24, 0, 24)]
+    elif n == 11:   # giant letterbox
+        b(-24, 0, 48, 130), o(0, 130, 24), b(-16, 108, 32, 6, dark), b(24, 90, 6, 30, lite), b(24, 114, 16, 8, lite)
+    elif n == 12:   # crystal spires
+        for a, h, w in ((-24, 110, 12), (22, 140, 14), (0, 190, 18)): p((a - w, 0), (a - w, h - 24), (a, h), (a + w, h - 24), (a + w, 0)), p((a, 0), (a, h), (a + w, h - 24), (a + w, 0), c=q.haze)
+    elif n == 13:   # lighthouse
+        p((-20, 0), (20, 0), (11, 130), (-11, 130)), b(-15, 130, 30, 5), b(-9, 135, 18, 18, lite), p((-13, 153), (13, 153), (0, 172)), b(-17, 40, 34, 14, dark), b(-14, 90, 28, 14, dark)
+    elif n == 14:   # twin towers joined by a bridge
+        for a in (-28, 28): b(a - 12, 0, 24, 160), p((a - 15, 160), (a + 15, 160), (a, 190)), b(a - 4, 130, 8, 12, lite)
+        b(-16, 100, 32, 8)
+    elif n == 15:   # tower of cogs
+        for a, h, r in ((-6, 40, 34), (12, 104, 26), (-6, 154, 20)): o(a, h, r), o(a, h, r * 0.5, dark), [o(a + math.cos(i * 0.785) * r, h + math.sin(i * 0.785) * r, 5) for i in range(8)]
+    elif n == 16:   # lightning rod
+        p((-18, 0), (18, 0), (4, 150), (-4, 150)), l((0, 150), (0, 178)), o(0, 180, 6, lite), l((6, 210), (-4, 200), (8, 194), (0, 182), c=lite, w=2)
+    elif n == 17:   # windmill
+        p((-22, 0), (22, 0), (12, 110), (-12, 110)), o(0, 112, 13)
+        for i in range(4): a = 0.4 + i * math.pi / 2; l((0, 114), (math.cos(a) * 66, 114 + math.sin(a) * 66), w=3), p((math.cos(a) * 18, 114 + math.sin(a) * 18), (math.cos(a) * 66, 114 + math.sin(a) * 66), (math.cos(a + 0.28) * 62, 114 + math.sin(a + 0.28) * 62), c=lite if i == 0 else None)
+    elif n == 18:   # stone ring
+        o(0, 100, 62), o(0, 100, 46, q.sky), b(-8, 0, 16, 42), o(0, 100, 47, lite, 1)
+    elif n == 19:   # great candle on stairs
+        for i in range(4): b(-44 + i * 9, i * 12, 88 - i * 18, 12)
+        b(-12, 48, 24, 96), p((-6, 148), (6, 148), (1, 180), c=lite)
+    elif n == 20:   # bell tower
+        b(-30, 0, 60, 120), b(-30, 120, 10, 44), b(20, 120, 10, 44), p((-36, 164), (36, 164), (0, 202)), p((-12, 126), (12, 126), (7, 150), (-7, 150), c=lite), o(0, 126, 4, dark)
+    elif n == 21:   # harbour marker
+        for a in (-20, 20): l((a, 0), (a * 0.4, 140))
+        for h in (30, 64, 98): l((-20 + h * 0.08, h), (20 - h * 0.08, h), w=2)
+        b(-14, 140, 28, 16), o(0, 166, 9, lite)
+    elif n == 22:   # monument anchor
+        l((0, 10), (0, 160), w=10), l((-28, 130), (28, 130), w=8), l((-46, 56), (-38, 26), (0, 8), (38, 26), (46, 56), w=9), o(0, 172, 14), o(0, 172, 7, q.sky)
+    elif n == 23:   # quill in a pot
+        p((-24, 0), (24, 0), (18, 44), (-18, 44)), l((0, 40), (24, 190), w=3), p((8, 90), (6, 150), (26, 196), (38, 150), (22, 96), c=lite)
+    elif n == 24:   # hanging glass floats
+        l((-44, 0), (-44, 180), (44, 170), (44, 0), w=4), [(l((a, 172), (a, h + 10), w=1), o(a, h, 11, lite if i % 2 else None), o(a - 3, h + 4, 3, dark)) for i, (a, h) in enumerate(((-28, 120), (-8, 80), (12, 134), (30, 96)))]
+    elif n == 25:   # stack of cans
+        [(b(a, h, 28, 34), b(a, h + 10, 28, 14, lite if i % 2 else dark)) for i, (a, h) in enumerate(((-44, 0), (-14, 0), (16, 0), (-29, 36), (1, 36), (-14, 72), (-14, 108)))]
+    elif n == 26:   # signpost pointing everywhere
+        l((0, 0), (0, 190), w=6), [p((0, h), (d * 40, h), (d * 50, h - 8), (d * 40, h - 16), (0, h - 16), c=lite if i == 1 else None) for i, (h, d) in enumerate(((180, 1), (154, -1), (128, 1), (102, -1)))]
+    elif n == 27:   # folded-paper sails
+        for a, h in ((-26, 120), (20, 180)): p((a - 22, 12), (a, h), (a, 12)), p((a + 3, 12), (a + 3, h * 0.8), (a + 24, 12), c=q.haze)
+        p((-54, 14), (54, 14), (38, 0), (-38, 0), c=lite)
+    elif n == 28:   # huge bottle
+        b(-26, 0, 52, 110), p((-26, 110), (26, 110), (9, 140), (-9, 140)), b(-9, 140, 18, 30), b(-10, 170, 20, 10, lite), b(-16, 24, 32, 54, q.haze)
+    elif n == 29:   # dock crane with a diving bell
+        b(-34, 0, 12, 170), l((-30, 168), (44, 184), w=5), l((-30, 130), (6, 174), w=2), l((36, 182), (36, 90), w=1), o(36, 76, 15, lite), b(22, 58, 28, 12, lite), o(36, 76, 6, dark)
+    elif n == 30:   # wall of masts
+        [(l((a, 0), (a, h), w=4), l((a - 18, h * 0.8), (a + 18, h * 0.8), w=2), l((a - 14, h * 0.5), (a + 14, h * 0.5), w=2)) for a, h in ((-36, 160), (0, 200), (36, 172))], p((0, 200), (20, 194), (0, 188), c=lite)
+    elif n == 31:   # toy box with a spring
+        b(-32, 0, 64, 60), b(-26, 6, 52, 48, dark), l(*[((-1) ** i * 12, 60 + i * 11) for i in range(10)], w=3), o(0, 172, 14, lite)
+    elif n == 32:   # tumbling dice
+        for a, h, w in ((-30, 0, 58), (-18, 60, 46), (-24, 108, 38)): b(a, h, w, w), [o(a + w * u, h + w * v, 4, lite) for u, v in ((0.25, 0.25), (0.75, 0.75), (0.5, 0.5))]
+    elif n == 33:   # two theatre masks on poles
+        for a, h, c in ((-22, 150, lite), (24, 118, None)): l((a, 0), (a, h)), p((a - 22, h + 26), (a + 22, h + 26), (a + 18, h - 10), (a, h - 26), (a - 18, h - 10), c=c), b(a - 12, h + 6, 8, 5, dark), b(a + 4, h + 6, 8, 5, dark)
+    elif n == 34:   # house of cards
+        for r in range(4):
+            for i in range(4 - r): a = -48 + r * 14 + i * 28; l((a, r * 46), (a + 13, r * 46 + 42), (a + 26, r * 46), c=lite if (r + i) % 2 else None, w=4)
+            l((-46 + r * 14, r * 46 + 43), (46 - r * 14 + 6, r * 46 + 43), w=3)
+    elif n == 35:   # carousel
+        b(-50, 0, 100, 12), p((-56, 96), (56, 96), (0, 150)), [p((a, 97), (a + 20, 97), (0, 148), c=lite) for a in (-50, -10, 30)], [l((a, 12), (a, 96), w=2) for a in (-42, -14, 14, 42)], [p((a - 9, 44), (a + 9, 48), (a + 12, 60), (a - 9, 54)) for a in (-28, 0, 28)], l((0, 150), (0, 172)), o(0, 174, 4, lite)
+    elif n == 36:   # cannon on a tower, mid-party
+        b(-22, 0, 44, 90), p((-24, 90), (-4, 130), (40, 178), (54, 162), (14, 104)), [o(56 + i * 7 % 30, 176 + i * 11 % 34, 2, lite) for i in range(9)]
+    elif n == 37:   # bunch of balloons
+        [(l((0, 20), (a, h), w=1), o(a, h, r, lite if i % 3 == 0 else None), o(a - 4, h + 5, 3, q.haze)) for i, (a, h, r) in enumerate(((-34, 120, 15), (-14, 150, 17), (12, 128, 16), (32, 156, 15), (2, 182, 16)))], b(-6, 0, 12, 22)
+    elif n == 38:   # puppet theatre strings
+        b(-50, 170, 100, 10), b(-50, 0, 8, 170), b(42, 0, 8, 170), [l((a, 170), (a, 170 - h), w=1) for a, h in ((-30, 60), (-14, 90), (2, 70), (18, 100), (32, 50))], [b(a - 4, 162 - h, 8, 8, lite) for a, h in ((-14, 90), (18, 100))], p((-42, 170), (-20, 170), (-42, 60), c=dark), p((42, 170), (20, 170), (42, 60), c=dark)
+    elif n == 39:   # hall of mirrors
+        for a, h in ((-34, 130), (0, 186), (34, 146)): b(a - 15, 0, 30, h), b(a - 11, 6, 22, h - 12, q.haze), l((a - 8, h - 40), (a + 6, h - 16), c=lite, w=2)
+    elif n == 40:   # ferris wheel
+        o(0, 110, 72, None, 4), o(0, 110, 60, None, 1), l((0, 110), (-34, 0), w=5), l((0, 110), (34, 0), w=5)
+        for i in range(10): a = i * 0.628; l((0, 110), (math.cos(a) * 70, 110 + math.sin(a) * 70), w=1), b(math.cos(a) * 72 - 5, 104 + math.sin(a) * 72, 10, 8, lite if i % 2 else None)
+    elif n == 41:   # table laid for four
+        b(-50, 56, 100, 7), l((-42, 0), (-42, 56), w=5), l((42, 0), (42, 56), w=5), [b(a, 63, 14, 11, lite if a == -40 else None) for a in (-40, -14, 10, 32)], l((0, 200), (0, 140), w=1), p((-26, 122), (26, 122), (10, 142), (-10, 142))
+    elif n == 42:   # front door, left open
+        b(-34, 0, 68, 170), b(-24, 0, 48, 158, dark), p((-24, 0), (-24, 158), (4, 140), (4, -6), c=lite), b(-2, 70, 4, 5, dark), b(-46, 0, 92, 8)
+    elif n == 43:   # chimney stack without smoke
+        b(-44, 0, 88, 80), p((-52, 80), (52, 80), (0, 130)), b(16, 96, 20, 80), b(12, 176, 28, 7), b(-28, 24, 16, 22, dark), b(6, 24, 16, 22, dark)
+    elif n == 44:   # tree hung with stars
+        l((0, 0), (0, 110), (-30, 164), w=6), l((0, 100), (34, 170), w=5), l((-14, 134), (-48, 140), w=3), [(l((a, h + 24), (a, h), w=1), p((a, h + 5), (a + 5, h), (a, h - 5), (a - 5, h), c=lite)) for a, h in ((-46, 112), (-28, 138), (6, 118), (32, 142))]
+    elif n == 45:   # empty frames on a wall
+        b(-52, 0, 104, 180), [(b(a, h, w, v, lite if i == 1 else dark), b(a + 4, h + 4, w - 8, v - 8)) for i, (a, h, w, v) in enumerate(((-42, 110, 36, 48), (4, 96, 38, 60), (-40, 40, 30, 50), (0, 34, 44, 44)))]
+    elif n == 46:   # a door with no house
+        b(-30, 0, 60, 150), o(0, 150, 30), b(-22, 0, 44, 146, dark), o(0, 146, 22, dark), o(12, 72, 4, lite), b(10, 58, 4, 12, lite)
+    elif n == 47:   # gramophone
+        b(-34, 0, 68, 40), b(-28, 40, 56, 6), l((10, 46), (22, 90), (4, 120), w=5), p((4, 112), (-50, 184), (-20, 200), (14, 126), c=lite), p((-50, 184), (-20, 200), (-30, 180), c=dark)
+    elif n == 48:   # one house, one window
+        b(-40, 0, 80, 130), p((-48, 130), (48, 130), (0, 184)), b(-12, 70, 24, 30, lite), b(-1, 70, 2, 30), b(-12, 84, 24, 2)
+    elif n == 49:   # a row of dead street lamps
+        for i, a in enumerate((-46, -16, 16, 46)): h = 90 + i * 28; l((a, 0), (a, h), w=3 + i // 2), p((a - 7, h), (a + 7, h), (a + 5, h + 16), (a - 5, h + 16)), p((a - 9, h + 16), (a + 9, h + 16), (a, h + 24))
+    else:           # the broken bridge
+        for a in (-150, -90): b(a, 0, 14, 74)
+        b(34, 0, 14, 74), p((-190, 74), (-62, 74), (-70, 84), (-190, 90)), p((14, 74), (70, 74), (70, 90), (24, 84)), l((-190, 100), (-96, 98), (-66, 80), w=2), [l((a, 88), (a, 100), w=2) for a in (-180, -150, -120)]
+
+
+def paint_land(s, level, chapter, mid, low, rnd):
+    """The ground of a chapter, laid out differently on every map, with that foe's landmark."""
+    far, near, floor = mix(mid, INK, 0.5), mix(mid, INK, 0.72), mix(mid, INK, 0.86)
+    lite = mix(low, INK, 0.35)
+    # landmark first: it stands behind the town
+    q = Brush(s, 424 if level != FINAL else 420, 236, mix(mid, INK, 0.6), lite, mix(mid, INK, 0.8))
+    q.sky, q.haze = mix(mix(mid, low, 0.2), INK, 0.4), mix(mix(mid, INK, 0.6), low, 0.16)
+    landmark(q, level)
+    lit = 0.0 if chapter == 4 else 0.2
+    for layer, (base, col) in enumerate(((210, far), (230, near))):
+        x = -10 - rnd.randrange(20)
+        while x < W:
+            w, h = rnd.randrange(26, 54), rnd.randrange(6, 32)
+            y = base - h
+            if chapter == 0:                       # crowded rooftops
+                s.fill(col, (x, y, w, H - y))
+                poly(s, col, [(x - 3, y), (x + w // 2, y - rnd.randrange(8, 18)), (x + w + 2, y)])
+                if rnd.random() < 0.6:
+                    s.fill(col, (x + w - 10, y - 13, 5, 14))
+            elif chapter == 1:                     # narrow spires and battlements
+                w = rnd.randrange(16, 34)
+                y -= rnd.randrange(0, 26)
+                s.fill(col, (x, y, w, H - y))
+                if rnd.random() < 0.5:
+                    poly(s, col, [(x - 2, y), (x + w // 2, y - rnd.randrange(20, 40)), (x + w + 1, y)])
+                else:
+                    for k in range(x, x + w - 3, 7):
+                        s.fill(col, (k, y - 5, 4, 5))
+            elif chapter == 2:                     # sheds, masts and open water
+                if layer == 0 and rnd.random() < 0.55:
+                    pygame.draw.line(s, col, (x + 10, 220), (x + 10, y - 30), 2)
+                    poly(s, col, [(x + 12, y - 26), (x + 30, y + 14), (x + 12, y + 14)])
+                elif layer == 0:
+                    s.fill(col, (x, y + 8, w, H - y))
+                    poly(s, col, [(x - 2, y + 8), (x + w * 0.3, y - 2), (x + w + 2, y + 8)])
+            elif chapter == 3:                     # tents
+                poly(s, col, [(x, H), (x, y + 6), (x + w // 2, y - 20), (x + w, y + 6), (x + w, H)])
+                pygame.draw.line(s, col, (x + w // 2, y - 20), (x + w // 2, y - 30), 1)
+                s.fill(lite if layer else col, (x + w // 2, y - 30, 6, 3))
+            else:                                  # dark houses, gaps, bare trees
+                if rnd.random() < 0.35:
+                    pygame.draw.line(s, col, (x + 14, H), (x + 14, y - 14), 3)
+                    for k in (-1, 1):
+                        pygame.draw.line(s, col, (x + 14, y + 4), (x + 14 + k * 13, y - 20), 2)
+                        pygame.draw.line(s, col, (x + 14 + k * 7, y - 9), (x + 14 + k * 17, y - 9), 1)
+                else:
+                    s.fill(col, (x, y, w, H - y))
+                    poly(s, col, [(x - 3, y), (x + w // 2, y - 14), (x + w + 2, y)])
+            if chapter in (0, 1) or chapter == 2 and layer == 0:
+                for wy in range(y + 10, 244, 11):
+                    for wx in range(x + 4, x + w - 5, 9):
+                        if rnd.random() < lit:
+                            s.fill(mix(AMBER, col, 0.25 if layer else 0.5), (wx, wy, 3, 4))
+            x += w + rnd.randrange(-2, 5) + (14 if chapter == 4 else 0)
+    if chapter == 2:                               # the sea
+        s.fill(near, (0, 222, W, H - 222))
+        for _ in range(90):
+            x, y = rnd.randrange(W), rnd.randrange(224, 268)
+            s.fill(mix(near, low, 0.3), (x, y, rnd.randrange(4, 16), 1))
+        return
+    if chapter == 3:                               # strings of bulbs
+        for k in range(3):
+            y0 = 150 + k * 22 + rnd.randrange(8)
+            for x in range(0, W, 14):
+                y = y0 + abs((x + k * 40) % 120 - 60) * -0.25 + 14
+                s.fill(mix(low, INK, 0.2) if (x // 14) % 2 else lite, (x, int(y), 2, 2))
+    s.fill(floor, (0, 250, W, 20))
+    for x in range(0, W, 12):
+        s.fill(mix(mid, INK, 0.7), (x, 250, 10, 1))
+
+
 def make_sky(idx):
     """Dithered dusk sky, moon, clouds and the rooftops of the town."""
     rnd = random.Random(idx * 7 + 3)
@@ -594,11 +853,20 @@ def make_sky(idx):
     for _ in range(90):
         x, y = rnd.randrange(W), rnd.randrange(130)
         s.set_at((x, y), mix(top, CREAM, rnd.uniform(0.3, 0.8)))
-    mx, my = 398, 52
-    glow(s, mx, my, 44, mix(INK, low, 0.25))
-    pygame.draw.circle(s, mix(CREAM, low, 0.25), (mx, my), 17)
+    level = idx - MAP_SKY if idx > MAP_SKY else 0
+    chapter = (level - 1) // 10 if level else 0
+    mx, my, mr = (398, 52, 17) if not level else (rnd.randrange(386, 446), rnd.randrange(26, 60), rnd.randrange(10, 22))
+    glow(s, mx, my, mr * 2 + 10, mix(INK, low, 0.25))
+    pygame.draw.circle(s, mix(CREAM, low, 0.25), (mx, my), mr)
     pygame.draw.circle(s, mix(CREAM, low, 0.45), (mx - 5, my - 4), 4)
     pygame.draw.circle(s, mix(CREAM, low, 0.45), (mx + 6, my + 5), 3)
+    if level % 3 == 2:                     # some nights the moon is a crescent
+        pygame.draw.circle(s, mix(ramp[2], low, 0.12), (mx + mr // 2, my - mr // 4), mr - 1)
+    if level and level % 4 == 0:           # and some have ribbons of light
+        for x in range(0, W, 2):
+            y = 60 + math.sin(x * 0.02 + level) * 18 + math.sin(x * 0.05) * 6
+            for q in range(5):
+                s.fill(mix(s.get_at((x, int(y) + q * 5))[:3], low, 0.34 - q * 0.06), (x, int(y) + q * 5, 2, 5))
     for layer in range(3):
         col = mix(mid, low, 0.15 + layer * 0.2)
         col = mix(col, INK, 0.30)
@@ -606,6 +874,9 @@ def make_sky(idx):
             x, y, w = rnd.randrange(-40, W), 78 + layer * 34 + rnd.randrange(16), rnd.randrange(50, 120)
             for k in range(4):
                 s.fill(col, (x + k * w // 9, y - k * 3, w - k * w // 4, 3))
+    if level:
+        paint_land(s, level, chapter, mid, low, rnd)
+        return s
     for layer, (base, shade) in enumerate(((206, 0.55), (226, 0.75))):
         col = mix(mid, INK, shade)
         x = -10
@@ -1697,12 +1968,54 @@ def f_elowen(p):
         p.box((150, 56, 66), -9, -34, 19, 3)
 
 
+def f_maestro(p):
+    """A bowing tailcoat with nobody in it."""
+    hot = p.form > 1
+    coat, trim, dark = ((222, 60, 84), (255, 226, 130), (120, 26, 52)) if hot else ((52, 70, 132), (214, 180, 96), (28, 36, 78))
+    sway, up = math.sin(p.t * 2.2) * 3, p.beat * 6
+    p.glow(0, -4, 48, (60, 30, 24) if hot else (20, 24, 54))
+    for s in (-1, 1):                                # coat tails
+        p.poly(dark, (s * 3, 14), (s * 13, 14), (s * (20 + math.sin(p.t * 3 + s) * 3), 48), (s * 9, 40))
+    p.poly(coat, (-17, -16), (17, -16), (12, 18), (-12, 18))
+    p.poly((236, 232, 224), (-6, -16), (6, -16), (0, 8), edge=False)
+    p.poly((20, 14, 30), (-5, -17), (5, -17), (0, -10), edge=False)      # the empty collar
+    for i in range(3):
+        p.box(trim, -10, -4 + i * 7, 3, 3)
+        p.box(trim, 8, -4 + i * 7, 3, 3)
+    for s in (-1, 1):
+        p.poly(trim, (s * 12, -19), (s * 23, -15), (s * 21, -10), (s * 12, -13))
+    # gloves float where hands should be; one conducts
+    lx, ly = -34, 6 + sway
+    rx, ry = 32 + math.cos(p.aim) * 5, -14 + math.sin(p.aim) * 7 - up
+    p.line((230, 220, 200), (rx, ry), (rx + math.cos(p.aim) * 18, ry + math.sin(p.aim) * 18 - 4), w=2)
+    for gx, gy in ((lx, ly), (rx, ry)):
+        p.disc((246, 246, 250), gx, gy, 6)
+        for k in (-1, 0, 1):
+            p.box((246, 246, 250), gx + k * 4 - 1, gy - 9, 2, 5)
+    # the hat hovers above two lamp eyes
+    hy = -40 + sway * 0.6 - up
+    p.eyes(0, -26, 6, (255, 240, 170) if hot else (170, 230, 255), INK, 6, hot)
+    p.poly(dark, (-20, hy + 5), (20, hy + 5), (17, hy + 9), (-17, hy + 9))
+    p.poly(coat, (-12, hy + 5), (-14, hy - 15), (14, hy - 15), (12, hy + 5))
+    p.poly(trim, (-12, hy + 4), (-13, hy - 1), (13, hy - 1), (12, hy + 4), edge=False)
+
+
 FOE_ART = [None, None, f_drip, f_soot, f_linen, f_tick, f_kite, f_brolly, f_nod, f_fizz, f_lumora,
            f_postwing, f_prisma, f_beacon, f_twins, f_rattle, f_cumulo, f_whirli, f_umbra, f_tallow, f_tolla,
            f_bob, f_anka, f_inkle, f_nettie, f_tincrab, f_nora, f_skiff, f_corky, f_brine, f_halcyon,
            f_sproing, f_pips, f_masque, f_ace, f_gallop, f_boomer, f_lofty, f_tangle, f_glimmer, f_marquee,
-           f_muggins, f_left, f_hearth, f_hushabye, f_frame, f_latch, f_chime, f_pane, f_post, f_elowen]
+           f_muggins, f_left, f_hearth, f_hushabye, f_frame, f_latch, f_chime, f_pane, f_post, f_elowen, f_maestro]
 GROUNDED = (3, 8, 9, 12, 17, 43, 48, 49)       # these do not bob
+
+
+def draw_foe_small(dst, n, x, y, t, beat, aim, form):
+    """Half size, for the narrow gap between two arenas."""
+    global _mini
+    if _mini is None:
+        _mini = pygame.Surface((136, 136), pygame.SRCALPHA)
+    _mini.fill((0, 0, 0, 0))
+    draw_foe(_mini, n, 68, 70, t, beat, aim, False, form)
+    dst.blit(pygame.transform.scale(_mini, (68, 68)), (int(x) - 34, int(y) - 35))
 
 
 def draw_foe(dst, n, x, y, t, beat=0.0, aim=0.0, roof=True, form=1):
@@ -1722,12 +2035,13 @@ def ang8(d):
 
 class Arrow:
     __slots__ = ("t", "kind", "start", "dir", "need", "spin", "travel", "state", "ok", "sharp",
-                 "final", "hold", "wait", "rush", "turns", "slip", "ease", "show", "swing")
+                 "final", "hold", "wait", "rush", "turns", "slip", "ease", "show", "swing", "lane")
 
     def __init__(self, t, kind, start, travel, spin=1, final=None, hold=0.0, wait=0.0, rush=0.3, turns=1.0, swing=2):
         self.t, self.kind, self.start, self.travel, self.spin = t, kind, start, travel, spin
         self.final = final or kind         # the rule that counts; only rainbow differs
         self.hold, self.wait, self.rush, self.turns = hold, wait, rush, turns
+        self.lane = 0                      # which lantern it flies at, when one player has two
         self.swing = swing if self.final == "yellow" else 0     # eighths of a turn, clockwise
         self.dir = (start + self.swing) % 8                     # the side it lands on
         self.need = (self.dir + 4) % 8 if self.final == "blue" else self.dir  # where the shield must face
@@ -1874,7 +2188,7 @@ LETTERS = {"w": "white", "y": "yellow", "b": "blue", "c": "curved", "g": "green"
 
 # Special attacks: first map, main kind, seconds between them
 SPECIALS = {
-    "VOLLEY": (1, "white", 0), "FRUIT STORM": (1, "food", 0.6), "SWING TIME": (2, "yellow", 0.5),
+    "VOLLEY": (1, "white", 0), "SWING TIME": (2, "yellow", 0.5),
     "ABOUT FACE": (3, "blue", 0.45), "GOLD RUSH": (4, "gold", 0.5), "TUG OF WAR": (6, "green", 0.5),
     "FALSE CALM": (8, "black", 0.6), "WHIRLPOOL": (10, "spiral", 0.6), "PRISM": (12, "rainbow", 0.7),
 }
@@ -1914,9 +2228,11 @@ def note_times(song, start, end, d):
     return out
 
 
-def build_turn(level, song, start, end, turn, boost=0.0, luck=0, special=None):
+def build_turn(level, song, start, end, turn, boost=0.0, luck=0, special=None, two=False):
     """All arrows for one turn. The style is scripted; fruit, swings and colours are luck."""
     d = difficulty(level, boost)
+    if two:                                        # one beat shared between two lanterns
+        d.update(rate=d["rate"] * PAIR_SLOW, gap=max(0.45, d["gap"]), travel=d["travel"] * 1.3)
     rnd = random.Random(level * 1000 + turn)
     dice = random.Random(luck * 97 + turn)
     beat = 60 / song.get("pulse", song["bpm"])
@@ -1930,62 +2246,69 @@ def build_turn(level, song, start, end, turn, boost=0.0, luck=0, special=None):
         return arrows
     speeds = Attacks(level, d["travel"], rnd)
     if special:
-        arrows = special_arrows(level, song, first, last, special, d, beat, rnd, dice)
+        arrows = special_arrows(level, song, first, last, special, d, beat, rnd, dice, two)
     else:
-        arrows = style_arrows(level, song, first, last, style_for(level, turn), d, beat, rnd, dice, turn)
+        arrows = style_arrows(level, song, first, last, style_for(level, turn), d, beat, rnd, dice, turn, two)
         for a in arrows:
             if a.kind not in RARE:
                 speeds.apply(a)
-        add_fruit(arrows, level, song, first, last, beat, dice)
+    add_fruit(arrows, level, 0.45 if two else min_gap(level), song["offset"], first, last, beat, dice, two)
     out = []
     for a in arrows:                               # nothing may be fired before the turn starts
         room = a.t - start - 0.05
         if room < shortest(a):
-            a = Arrow(a.t, "white", a.dir, d["travel"])
+            lane, a = a.lane, Arrow(a.t, "white", a.dir, d["travel"])
+            a.lane = lane
         a.travel = min(max(a.travel, shortest(a)), room)
         out.append(a)
     return out
 
 
-def style_arrows(level, song, first, last, style, d, beat, rnd, dice, turn):
+def style_arrows(level, song, first, last, style, d, beat, rnd, dice, turn, two=False):
     _, kinds, steps = STYLES[style]
     times = note_times(song, first, last, d)
     pause = beat * 2 if beat < 0.5 else beat
-    arrows, side, i, busy = [], rnd.choice((RIGHT, DOWN, LEFT, UP)), 0, -9
+    # each lantern walks through the pattern by itself; the turns pass between them in order
+    order = rnd.choice(((0, 1), (0, 0, 1, 1), (0, 1, 1, 0))) if two else (0,)
+    sides, count = [rnd.choice((RIGHT, DOWN, LEFT, UP)) for _ in range(2)], [0, 0]
+    arrows, busy, placed = [], -9, 0
     pool = [k for k, n in RARE.items() if level >= n]
     guest = len(times) // 2 if pool and turn % 2 else -1     # every other turn, one rare guest
     for j, t in enumerate(times):
         if t < busy:
             continue
-        side = (side + steps[i % len(steps)]) % 8
+        lane = order[placed % len(order)]
+        i, placed = count[lane], placed + 1
+        count[lane] += 1
+        side = sides[lane] = (sides[lane] + steps[i % len(steps)]) % 8
         kind = LETTERS[kinds[i % len(kinds)]]
-        i += 1
         if j >= guest >= 0:
             kind, guest = rnd.choice(pool), -1
         if kind == "green" and t + pause > last:
             kind = "white"
         a = make_arrow(t, kind, side, d, beat, dice if kind in ("yellow", "rainbow") else rnd)
+        a.lane = lane
         arrows.append(a)
         busy = t + a.hold + max(min_gap(level), d["gap"]) - 0.004 if a.hold else t + 0.4 if kind in RARE else t
     return arrows
 
 
-def special_arrows(level, song, first, last, name, d, beat, rnd, dice):
+def special_arrows(level, song, first, last, name, d, beat, rnd, dice, two=False):
     _, main, space = SPECIALS[name]
-    off, gap = song["offset"], min_gap(level)
+    off, gap = song["offset"], 0.45 if two else min_gap(level)
     tick = min(beat / k for k in (1, 2, 3, 4, 6, 8) if beat / k >= BURST_GAP)
     arrows, side, busy, n = [], UP, first, 0
 
     def snap(t, step):
         return off + math.ceil((t - off) / step - 0.001) * step
 
-    space = max(gap, space * (1.35 - min(level, 50) * 0.007))
+    space = max(gap, space * (1.35 - min(level, 50) * 0.007) * (1.3 if two else 1))
     while True:
-        t = snap(busy, beat / 2)
+        t, made = snap(busy, beat / 2), len(arrows)
         if t > last:
             return arrows
         side = (side + rnd.choice((2, -2, 4))) % 8
-        volley = name == "VOLLEY" or (n % 5 == 4 and main != "food")
+        volley = name == "VOLLEY" or n % 5 == 4
         if volley:                                 # a machine-gun burst, all from one side
             size = rnd.randrange(3, 5 + min(4, level // 10))
             kind = "blue" if level >= 3 and rnd.random() < 0.25 else "white"
@@ -1994,38 +2317,43 @@ def special_arrows(level, song, first, last, name, d, beat, rnd, dice):
                     arrows.append(Arrow(t + k * tick, kind, side, max(0.8, d["travel"])))
             busy = arrows[-1].t + max(gap, 0.4)
         else:
-            kind = main if n % 4 != 3 or main == "food" else "white"
-            if main == "food":
-                kind = pick_food(dice) if n % 2 == 0 else "white"
+            kind = main if n % 4 != 3 else "white"
             if kind == "green" and t + beat * 2 > last:
                 kind = "white"
-            if kind in FOOD:
-                a = Arrow(t, kind, dice.choice((RIGHT, DOWN, LEFT, UP)), max(1.2, d["travel"]))
-            else:
-                a = make_arrow(t, kind, side, d, beat, dice if kind in ("yellow", "rainbow") else rnd)
+            a = make_arrow(t, kind, side, d, beat, dice if kind in ("yellow", "rainbow") else rnd)
             arrows.append(a)
             busy = t + a.hold + (space if kind != "white" else gap)
+        if two:                                    # a whole burst always goes to one lantern
+            for a in arrows[made:]:
+                a.lane = n % 2
         n += 1
 
 
-def pick_food(dice):
-    return dice.choices(list(FOOD), [v[2] for v in FOOD.values()])[0]
+def pick_food(dice, level):
+    ripe = [k for k in FOOD if level >= FOOD_FROM[k]]
+    return dice.choices(ripe, [FOOD[k][2] for k in ripe])[0]
 
 
-def add_fruit(arrows, level, song, first, last, beat, dice):
-    """Drop one fruit at a random moment and side, wherever there is room."""
+def add_fruit(arrows, level, gap, off, first, last, beat, dice, two):
+    """At most one fruit a turn: a random beat and a random side, new on every run."""
     if dice.random() > FOOD_CHANCE:
         return
-    gap, off = min_gap(level), song["offset"]
-    grid = [off + k * beat / 2 for k in range(math.ceil((first + 0.2 - off) * 2 / beat), int((last - off) * 2 / beat) + 1)]
-    free = [t for t in grid if all(t <= a.t - gap or t >= a.t + a.hold + gap for a in arrows)]
-    if free:
-        arrows.append(Arrow(dice.choice(free), pick_food(dice), dice.choice((RIGHT, DOWN, LEFT, UP)), 1.6))
-    else:                                          # no gap anywhere: a white one turns into fruit
-        whites = [a for a in arrows if a.kind == "white" and a.t > first + 0.2]
-        if whites:
-            old = dice.choice(whites)
-            arrows[arrows.index(old)] = Arrow(old.t, pick_food(dice), old.start, 1.6)
+    beats = [off + k * beat for k in range(math.ceil((first + 0.2 - off) / beat), int((last - off) / beat) + 1)]
+    free = [t for t in beats if all(t <= a.t - gap or t >= a.t + a.hold + gap for a in arrows)]
+    # white arrows that land on a full beat can also turn into the fruit
+    swap = [a for a in arrows if a.kind == "white" and a.t > first + 0.2 and any(abs(a.t - t) < 0.006 for t in beats)
+            and all(b is a or abs(b.t - a.t) >= gap - 0.005 for b in arrows)]
+    if not free and not swap:
+        return
+    t = dice.choice(free + [a.t for a in swap])
+    lane = dice.randrange(2) if two else 0
+    for a in swap:
+        if a.t == t:
+            arrows.remove(a)
+            break
+    fruit = Arrow(t, pick_food(dice, level), dice.choice((RIGHT, DOWN, LEFT, UP)), 1.6)
+    fruit.lane = lane
+    arrows.append(fruit)
     arrows.sort(key=lambda a: a.t)
 
 
@@ -2247,15 +2575,31 @@ class Shield:
         self.ang += diff * min(1, dt * 38)
 
 
-class Side:
-    """One lantern: a solo player, or half of a duet."""
+class Foe:
+    def __init__(self, n, hp):
+        self.n, self.name, self.max, self.hp, self.show = n, FOES[n][0], hp, hp, hp
+        self.hurt, self.gone, self.took = 0.0, 0.0, 0
 
-    def __init__(self, cx, hp):
-        self.cx, self.hp, self.hp_show, self.shield = cx, hp, hp, Shield()
-        self.queue, self.total, self.live, self.dead = [], 0, [], False
-        self.bag, self.act = {k: 0 for k in FOOD}, None                # act: what they do between turns
-        self.bag["apple"] = 1
+    @property
+    def alive(self):
+        return self.hp > 0
+
+
+class Player:
+    """What one person owns, however many lanterns they are guarding."""
+
+    def __init__(self, hp, bag):
+        self.hp = self.hp_show = hp
+        self.total, self.dead, self.act = 0, False, None               # act: what they do between turns
+        self.bag = bag
         self.score = self.combo = self.maxcombo = self.perfect = self.good = self.miss = 0
+
+
+class Side:
+    """One lantern and its shield. Two lanterns of the same person share a Player."""
+
+    def __init__(self, cx, me):
+        self.cx, self.me, self.shield, self.queue, self.live = cx, me, Shield(), [], []
         self.hurt = self.flash = 0.0
 
     def items(self):
@@ -2269,6 +2613,14 @@ class Side:
     def accuracy(self):
         n = self.perfect + self.good + self.miss
         return 100 * (self.perfect + self.good) / n if n else 0
+
+
+def _shared(name):
+    return property(lambda side: getattr(side.me, name), lambda side, v: setattr(side.me, name, v))
+
+
+for _n in vars(Player(1, {})):
+    setattr(Side, _n, _shared(_n))
 
 
 # =================================================================== GAME ===
@@ -2288,6 +2640,7 @@ class Game:
         self.best, self.old_best, self.level = {}, {}, 1
         self.xp, self.cleared = 0, set()
         self.gain, self.was = 0, 1
+        self.bag = {k: int(k == "apple") for k in FOOD}      # a new game starts with one apple
         self.load_save()
         ART = Art()
         self.snd = Sound(self.opts)
@@ -2327,6 +2680,12 @@ class Game:
             except (ValueError, TypeError):
                 pass
             self.level = self.nearest(level)
+            try:
+                saved = {k: max(0, int(data["bag"].get(k, 0))) for k in FOOD}
+                if sum(saved.values()) <= BAG_SIZE:
+                    self.bag = saved
+            except (KeyError, ValueError, TypeError, AttributeError):
+                pass
             if path != SAVE:
                 self.save()
             return
@@ -2338,7 +2697,8 @@ class Game:
             with open(SAVE + ".tmp", "w", encoding="utf-8") as f:
                 json.dump({"version": 2, "opts": self.opts, "best": self.best, "level": self.level,
                            "old_best": self.old_best,
-                           "xp": self.xp, "cleared": sorted(self.cleared)}, f)
+                           "xp": self.xp, "cleared": sorted(self.cleared),
+                           "bag": self.bag}, f)
             if os.path.exists(SAVE):
                 os.replace(SAVE, SAVE + ".bak")
             os.replace(SAVE + ".tmp", SAVE)
@@ -2578,12 +2938,19 @@ class Game:
         self.go("talk")
 
     def pages(self):
-        """The briefing, then everything the foe has to say."""
-        say = DUO[self.level] if self.opts["mode"] == "duet" else FOES[self.level][3]
-        return (FOES[self.level][2],) + (say if isinstance(say, tuple) else (say,))
+        """(who, text): the briefing, then everything the foes have to say."""
+        n, duet = self.level, self.opts["mode"] == "duet"
+        say = DUO[n] if duet else FOES[n][3]
+        out = [(None, FOES[n][2])]
+        if n in PAIRS and not duet:
+            out.append((None, "TWO FOES, TWO LANTERNS, ONE YOU! WASD TURNS THE LEFT SHIELD. ARROW KEYS TURN THE RIGHT. THEY TAKE TURNS ON THE BEAT."))
+        out += [(FOES[n][0], q) for q in (say if isinstance(say, tuple) else (say,))]
+        if n in PAIRS:
+            out.append((FOES[PAIRS[n][0]][0], PAIRS[n][1]))
+        return out
 
     def talk_text(self):
-        return self.pages()[self.page]
+        return self.pages()[self.page][1]
 
     def key_talk(self, k):
         if k in BACK:
@@ -2682,14 +3049,21 @@ class Game:
         self.admin = not self.tutorial and (hp != BASE_HP or not self.earned(self.level))
         self.flame = flame_of(self.xp)
         self.maxhp = BASE_HP if self.tutorial else flame_hp(self.flame) if hp in (BASE_HP, 0) else hp
-        spots = (120, 360) if self.mode == "duet" else (CX,)
+        # one player, two lanterns: only on maps with two foes
+        self.two = not self.tutorial and self.mode != "duet" and self.level in PAIRS
+        self.duet = self.mode == "duet"
         self.luck = random.randrange(1 << 30)
         # the same chart for both players, so a duet is fair
-        self.sides = [Side(x, self.maxhp) for x in spots]
+        # everyone eats from the one saved bag; practice and admin runs only borrow a copy
+        bag = dict(self.bag) if self.tutorial or self.admin else self.bag
+        me = Player(self.maxhp, bag)
+        self.sides = [Side(120, me), Side(360, me if self.two else Player(self.maxhp, bag))] if self.two or self.duet else [Side(CX, me)]
+        self.players = self.sides if self.duet else self.sides[:1]
         self.phase, self.turn, self.form, self.special = "guard", 0, 1, None
-        self.turn_start = self.turn_end = self.wait = self.foe_hurt = 0.0
-        self.foe_max = foe_hp(self.level) * len(spots)
-        self.foe_hp = self.foe_show = self.foe_max
+        self.turn_start = self.turn_end = self.wait = 0.0
+        share = foe_share(self.level) * len(self.players)
+        self.foes = [Foe(n, share) for n in foe_ids(1 if self.tutorial else self.level)]
+        self.speaker = self.foes[0]
         self.said, self.lines, self.banner, self.goodbye = [], [], None, False
         self.beat = self.aim = self.aim_to = self.over_in = 0.0
         self.parts, self.rings, self.pops = [], [], []
@@ -2700,7 +3074,7 @@ class Game:
             p.shield.down(d, self.now())
         if self.phase == "command":
             self.key_command(k)
-        elif self.phase == "speech" and (k in OK or len(self.sides) == 2 and k in KEYS):
+        elif self.phase == "speech" and (k in OK or self.duet and k in KEYS):
             if self.st < 90 and self.st * 45 < sum(map(len, self.lines)):
                 self.st = 99.0
             elif self.st >= 90 or self.wait > 0.25:
@@ -2774,8 +3148,9 @@ class Game:
         self.beat = max(0, 1 - ((now - self.song["offset"]) % beat) / beat * 2.2) if now > 0 and self.phase == "guard" else 0
         diff = (self.aim_to - self.aim + math.pi) % (2 * math.pi) - math.pi
         self.aim += diff * min(1, dt * 12)
-        self.foe_show += (self.foe_hp - self.foe_show) * min(1, dt * 6)
-        self.foe_hurt = max(0, self.foe_hurt - dt)
+        for f in self.foes:
+            f.show += (f.hp - f.show) * min(1, dt * 6)
+            f.hurt, f.gone = max(0, f.hurt - dt), max(0, f.gone - dt)
         if any(p.dead for p in self.sides):
             if self.mode != "duet":
                 self.snd.fade(300)
@@ -2807,9 +3182,10 @@ class Game:
         self.turn_start = now
         self.turn_end = off + math.ceil((now + TURN - off) / beat - 0.001) * beat      # always stop on a beat
         boost = BOSSES[self.level][self.form - 2] if self.form > 1 else 0.0
-        for p in self.sides:               # the same arrows for both players, so a duet is fair
+        for i, p in enumerate(self.sides):    # the same arrows for both players, so a duet is fair
             p.act = None
-            p.give(build_turn(self.level, self.song, now, self.turn_end, self.turn - 1, boost, self.luck, self.special))
+            arrows = build_turn(self.level, self.song, now, self.turn_end, self.turn - 1, boost, self.luck, self.special, self.two)
+            p.give([a for a in arrows if a.lane == i] if self.two else arrows)
         name = self.special if self.special != "FAREWELL" else None
         self.banner = ("SPECIAL: " + name, EMBER) if name else (style_for(self.level, self.turn - 1), CREAM) if not self.special else None
 
@@ -2821,13 +3197,13 @@ class Game:
             self.defeat()
             return
         self.phase, self.special = "command", None
-        for p in self.sides:
-            p.act = {"step": "menu", "sel": 0, "t": 0.0, "hit": 0.0, "msg": "", "done": False}
+        for p in self.players:
+            p.act = {"step": "menu", "sel": 0, "t": 0.0, "hit": 0.0, "msg": "", "done": False, "foe": None}
         self.snd.play("ok")
 
     def key_command(self, k):
         """Solo: arrows and Z/X. Duet: each player's own keys, right = yes, left = back."""
-        duet = len(self.sides) == 2
+        duet = self.duet
         if duet and k not in KEYS or not duet and k not in KEYS and k not in OK and k not in BACK:
             if k in BACK:
                 self.pause_game()
@@ -2841,19 +3217,23 @@ class Game:
             if a["t"] > 0.15 and (yes or duet):
                 self.land(p)
             return
-        n = 2 if a["step"] == "menu" else len(FOOD)
+        alive = [f for f in self.foes if f.alive]
+        n = {"menu": 2, "target": len(alive)}.get(a["step"], len(FOOD))
         if yes and a["step"] == "menu":
             if a["sel"] == 1 and not p.items():
                 self.snd.play("back")
                 return
-            a.update(step="bag" if a["sel"] else "strike", sel=0, t=0.0)
+            a.update(step="bag" if a["sel"] else "target", sel=0, t=0.0)
             if a["step"] == "bag":
                 a["sel"] = next(i for i, f in enumerate(FOOD) if p.bag[f])
             self.snd.play("ok")
+        elif yes and a["step"] == "target":
+            a.update(step="strike", foe=alive[a["sel"]], t=0.0)
+            self.snd.play("ok")
         elif yes:
             self.eat(p, list(FOOD)[a["sel"]])
-        elif no and a["step"] == "bag":
-            a.update(step="menu", sel=1)
+        elif no and a["step"] != "menu":
+            a.update(step="menu", sel=int(a["step"] == "bag"))
             self.snd.play("back")
         elif no and not duet:
             self.pause_game()
@@ -2866,6 +3246,7 @@ class Game:
             self.snd.play("back")
             return
         p.bag[food] -= 1
+        self.save()
         heal = FOOD[food][1] or self.maxhp
         got = min(self.maxhp, p.hp + heal) - p.hp
         p.hp += got
@@ -2883,39 +3264,49 @@ class Game:
         u, _ = self.spark(p.act)
         off = abs(u - 0.5) * 2
         k = 1.0 if off < 0.09 else lerp(0.95, 0.25, off)
-        cap = math.ceil(self.foe_max / MIN_HITS / len(self.sides))
+        cap = math.ceil(p.act["foe"].max / MIN_HITS / len(self.players))
         dmg = min(cap, max(1, round(attack_power(self.flame) * k)))
         word = "DEAD CENTRE!" if k == 1 else "SOLID" if k > 0.7 else "WEAK"
         p.act.update(done=True, hit=dmg, power=k, msg="%s  %d DAMAGE" % (word, dmg), stop=u)
         self.snd.play("perfect" if k == 1 else "block")
 
     def do_command(self, dt, now):
-        for p in self.sides:
+        for p in self.players:
             a = p.act
             if a["step"] == "strike" and not a["done"]:
                 a["t"] += dt
                 if self.spark(a)[1]:
                     a.update(done=True, msg="YOU NEVER SWUNG!", power=0.0, stop=1.0)
                     self.snd.play("back")
-        if all(p.act["done"] for p in self.sides):
-            dmg = sum(p.act["hit"] for p in self.sides)
-            self.phase, self.wait, self.last_hit = "impact", 1.1, dmg
-            self.foe_hp = max(0, self.foe_hp - dmg)
-            if dmg:
-                self.foe_hurt = 0.6
-                self.shake = 3.0 if self.opts["shake"] else 0
-                self.snd.play("hurt")
-                x, y = self.foe_spot()
-                self.burst(x, y, CREAM, 24, 130)
+        if all(p.act["done"] for p in self.players):
+            self.phase, self.wait = "impact", 1.1
+            for i, f in enumerate(self.foes):
+                f.took = sum(p.act["hit"] for p in self.players if p.act["foe"] is f)
+                if f.took:
+                    f.hp, f.hurt = max(0, f.hp - f.took), 0.6
+                    self.shake = 3.0 if self.opts["shake"] else 0
+                    self.snd.play("hurt")
+                    self.burst(*self.foe_spot(i), CREAM, 24, 130)
 
-    def foe_spot(self):
-        return (240, 44) if len(self.sides) == 2 else (62, 128)
+    def stage(self):
+        """Between turns on a two-foe map the arenas make room for both of them."""
+        return self.two and self.phase != "guard"
+
+    def foe_spot(self, i=0):
+        if len(self.foes) == 2:
+            return ((96, 392)[i], 118) if self.stage() else ((213, 267)[i], 30)
+        return (240, 44) if self.duet else (62, 128)
 
     def do_impact(self, dt, now):
         self.wait -= dt
         if self.wait > 0:
             return
-        if self.foe_hp <= 0:
+        fell = [f for f in self.foes if f.took and not f.alive]
+        alive = [f for f in self.foes if f.alive]
+        for f in fell:
+            f.gone = 1.2
+            self.burst(*self.foe_spot(self.foes.index(f)), AMBER, 50, 160)
+        if not alive:
             if self.level == FINAL:        # one last turn, and none of it hurts
                 self.goodbye, self.special = True, "FAREWELL"
                 self.say(["...OH.", "I REMEMBER THIS PART.", "HERE. TAKE IT. ALL OF IT."])
@@ -2923,19 +3314,25 @@ class Game:
                 self.defeat()
             return
         ends = {1: (0.5,), 2: (0.6, 0.25)}.get(len(BOSSES.get(self.level, ())), ())
-        form = 1 + sum(self.foe_hp <= self.foe_max * e for e in ends)
+        left = sum(f.hp for f in self.foes) / sum(f.max for f in self.foes)
+        form = 1 + sum(left <= e for e in ends)
+        self.speaker = random.choice(alive)
         if form > self.form:
             self.form = form
             title, line = ROUND_TALK[self.level, form]
-            for p in self.sides:           # a breath before the storm
+            for p in self.players:         # a breath before the storm
                 p.hp = min(self.maxhp, p.hp + self.maxhp // 2)
             self.snd.play("dead")
             self.snd.play("heal")
             self.shake = 6.0 if self.opts["shake"] else 0
-            self.burst(*self.foe_spot(), AMBER, 60, 200)
-            self.say([line], title)
+            self.burst(*self.foe_spot(self.foes.index(self.speaker)), AMBER, 60, 200)
+            self.say([line] + ([PAIRS[self.level][2]] if fell else []), title)
             return
         self.pick_special()
+        if fell:
+            self.snd.play("dead")
+            self.say([PAIRS[self.level][2]] + ([random.choice(SAY["warn_soft" if self.level > LATE_MAPS else "warn"])] if self.special else []))
+            return
         self.say(self.choose_lines())
 
     def pick_special(self):
@@ -2944,8 +3341,7 @@ class Game:
         if self.turn % every == every - 1:
             pool = [k for k, v in SPECIALS.items() if self.level >= v[0]]
             fresh = [k for k in pool if k not in self.said] or pool
-            weights = [0.6 if k == "FRUIT STORM" else 1 for k in fresh]
-            self.special = random.choices(fresh, weights)[0]
+            self.special = random.choice(fresh)
             self.said.append(self.special)
 
     def choose_lines(self):
@@ -2953,19 +3349,19 @@ class Game:
         n, me = self.level, self.sides[0]
         soft = n > 40
         count, pools = random.choice((1, 2, 2, 3)), []
-        power = max(p.act.get("power", -1) for p in self.sides)
-        if any(p.act.get("ate") for p in self.sides) and power < 0:
+        power = max(p.act.get("power", -1) for p in self.players)
+        if any(p.act.get("ate") for p in self.players) and power < 0:
             pools.append(SAY["ate_soft" if soft else "ate"])
         elif power == 1:
             pools.append(SAY["strong_soft" if soft else "strong"])
         elif 0 <= power < 0.55:
             pools.append(SAY["weak_soft" if soft else "weak"])
-        if self.foe_hp < self.foe_max * 0.3:
+        if self.speaker.hp < self.speaker.max * 0.3:
             pools.append(SAY["losing_soft" if soft else "losing"])
         elif min(p.hp for p in self.sides) < self.maxhp * 0.3 and not self.endless:
             pools.append(SAY["you_low_soft" if soft else "you_low"])
         random.shuffle(pools)
-        own = JABS[n]
+        own = JABS[self.speaker.n]
         pools.append(own)
         pools += [own if n == FINAL else SAY["duet"] if self.mode == "duet" and random.random() < 0.5 else
                   SAY["soft"] if soft else SAY["cheer"] if random.random() < 0.22 else SAY["tease"] for _ in range(3)]
@@ -3004,7 +3400,7 @@ class Game:
 
     def do_dying(self, dt, now):
         self.wait -= dt
-        x, y = self.foe_spot()
+        x, y = self.foe_spot(max(range(len(self.foes)), key=lambda i: self.foes[i].took))
         if random.random() < 0.5:
             self.burst(x + random.uniform(-24, 24), y + random.uniform(-30, 30), random.choice((AMBER, CREAM, TEAL)), 4, 70)
         if self.wait <= 0:
@@ -3077,6 +3473,7 @@ class Game:
             name, hp, _ = FOOD[a.kind]
             if p.items() < BAG_SIZE:
                 p.bag[a.kind] += 1
+                self.save()
                 self.pop("+1 " + name, CY + 40, TEAL, 0.9, p.cx)
             else:                          # no room left: eat it on the spot
                 p.hp = min(self.maxhp, p.hp + (hp or self.maxhp))
@@ -3209,7 +3606,7 @@ class Game:
             self.update_play(dt)
         elif self.state == "talk":
             n = int(self.st * 40)
-            if self.page and n > self.typed and n <= len(self.talk_text()):
+            if self.pages()[self.page][0] and n > self.typed and n <= len(self.talk_text()):
                 self.typed = n + 1
                 self.snd.play("talk")
 
@@ -3261,7 +3658,8 @@ class Game:
         panel(s, 324, 126, 132, 48, TEAL)
         text(s, "FLAME LV %d" % lv, 336, 136, AMBER)
         text(s, "HP %d" % flame_hp(lv), 444, 136, CREAM, 1, "r")
-        text(s, "TOP LEVEL!" if lv == MAX_FLAME else "%d XP TO NEXT" % (flame_need(lv + 1) - self.xp), 336, 149, DIM)
+        text(s, "BAG %d" % sum(self.bag.values()), 444, 149, DIM, 1, "r")
+        text(s, "TOP LEVEL!" if lv == MAX_FLAME else "NEXT %d XP" % (flame_need(lv + 1) - self.xp), 336, 149, DIM)
         self.xp_bar(s, 336, 162, 108)
         panel(s, 96, 204, 236, 38)
         note = ("THE WIND IS PICKING UP. READY?", MODE_INFO[self.opts["mode"]], "PRACTISE EVERY ARROW. YOUR FLAME CANNOT GO OUT.",
@@ -3308,9 +3706,9 @@ class Game:
             text(s, "Z START   TAB CHANGE MODE   X BACK", 240, 254, DIM, 1, "c")
             return
         text(s, "%d. %s" % (n, NAMES[n]), 53, 151, AMBER)
-        text(s, ("BOSS: " if boss else "VS ") + FOES[n][0], 53, 164, EMBER if boss else CREAM)
+        text(s, ("BOSS: " if boss else "VS ") + foe_names(n), 53, 164, EMBER if boss else CREAM)
         text(s, "SONG: " + (SONGS[key][1] if ok else TUNES[tune_key(n)]), 53, 177, CREAM)
-        text(s, "FOE HP %d" % foe_hp(n) + ("  CHANGES FORM!" if boss else ""), 53, 190)
+        text(s, "FOE HP " + " + ".join([str(foe_share(n))] * len(foe_ids(n))) + ("  CHANGES FORM!" if boss else ""), 53, 190)
         text(s, "SPEED", 53, 203)
         for i in range(MAX_LEVEL):
             s.fill(EMBER if i < n else (50, 44, 74), (89 + i * 3, 203, 2, 7))
@@ -3366,8 +3764,8 @@ class Game:
         self.backdrop(s, 1)
         text(s, "FIGHTING BACK", 240, 10, AMBER, 2, "c")
         info = ("SURVIVE 15 SECONDS OF ARROWS. THEN IT IS YOUR MOVE.",
-                "STRIKE: STOP THE SPARK IN THE MIDDLE OF THE DIAGONAL. CLOSER IS STRONGER. EVERY FOE TAKES AT LEAST 4 HITS.",
-                "BAG: EAT FRUIT TO HEAL. YOU START WITH ONE APPLE. IT HOLDS 8.",
+                "STRIKE: PICK A FOE, THEN STOP THE SPARK IN THE MIDDLE OF THE DIAGONAL. CLOSER IS STRONGER. EVERY FOE TAKES AT LEAST 4 HITS.",
+                "BAG: EAT FRUIT TO HEAL. IT IS SAVED AND WORKS ON ANY MAP.",
                 "SPECIAL ATTACKS COME EVERY FEW TURNS. FAST BURSTS ALWAYS COME FROM ONE SIDE.")
         y = 32
         for ln in info:
@@ -3381,7 +3779,7 @@ class Game:
             x = 75 + i * 110
             draw_food(s, x, y + 16, f)
             text(s, name, x, y + 31, CREAM, 1, "c")
-            text(s, "HEALS %d" % hp if hp else "HEALS ALL", x, y + 43, TEAL, 1, "c")
+            text(s, ("+%d" % hp if hp else "FULL") + ("" if f == "apple" else "  MAP %d+" % FOOD_FROM[f]), x, y + 43, TEAL, 1, "c")
         text(s, "< RARE ARROWS    X BACK", 240, 256, DIM, 1, "c")
 
     def draw_help_rare(self, s):
@@ -3464,18 +3862,21 @@ class Game:
 
     @staticmethod
     def sky_of(n):
-        return 0 if n <= 5 else 2 if n <= 10 else 1 if n <= 15 else 3 if n <= 20 else 4 if n <= 30 else 5 if n <= 40 else 6 if n < FINAL else 7
+        return MAP_SKY + n
 
     def draw_talk(self, s):
         n, foe = self.level, FOES[self.level]
         self.backdrop(s, self.sky_of(n))
-        draw_foe(s, n, 240, 104, self.t, 0, self.t * 0.8)
+        ids = foe_ids(n)
+        for i, k in enumerate(ids):
+            draw_foe(s, k, 240 if len(ids) == 1 else (150, 330)[i], 104, self.t + i, 0, self.t * 0.8)
         text(s, "MAP %d - %s" % (n, NAMES[n]), 240, 12, DIM, 1, "c")
-        text(s, foe[0], 240, 24, EMBER if n in BOSSES else AMBER, 2, "c")
-        text(s, foe[1], 240, 42, CREAM, 1, "c")
+        text(s, foe_names(n), 240, 24, EMBER if n in BOSSES else AMBER, 2, "c")
+        text(s, foe[1] if len(ids) == 1 else foe[1] + " AND " + FOES[ids[1]][1], 240, 42, CREAM, 1, "c")
         panel(s, 60, 186, 360, 66, EMBER if n in BOSSES else CREAM)
         msg, left = self.talk_text(), int(self.st * 40)
-        text(s, "BRIEFING" if self.page == 0 else foe[0], 74, 196, TEAL if self.page == 0 else COPPER)
+        who = self.pages()[self.page][0]
+        text(s, who or "BRIEFING", 74, 196, COPPER if who else TEAL)
         done = left > len(msg)
         for i, ln in enumerate(wrap(msg, 54)):      # wrapped first, so words never jump
             text(s, ln[:max(0, left)], 74, 210 + i * 12, CREAM)
@@ -3489,36 +3890,35 @@ class Game:
         if self.level == FINAL and self.form == 3 and not self.tutorial:
             sky = 8                        # the storm breaks and morning comes
         self.backdrop(s, sky)
-        duet = len(self.sides) == 2
-        foe = 1 if self.tutorial else self.level
-        x, y = self.foe_spot()
-        if not duet and (self.foe_hurt > 0 or self.phase == "dying"):
-            draw_roof(s, x, y)
-        if self.foe_hurt > 0:
-            x += int(math.sin(self.foe_hurt * 60) * 5 * self.foe_hurt / 0.6)
-        if self.phase != "dying" or (self.wait > 0.5 and self.t % 0.12 < 0.08):
-            draw_foe(s, foe, x, y, self.t, self.beat, self.aim, not duet, self.form)
-        for i, p in enumerate(self.sides):
-            self.draw_side(s, p, now, sky)
+        duet = len(self.sides) == 2        # two arenas on screen
+        stage = not self.tutorial and self.stage()
+        if not stage:
+            self.draw_foes(s, stage)
+            for p in self.sides:
+                self.draw_side(s, p, now, sky)
+        else:
+            self.draw_foes(s, stage)
+            draw_hero(s, CX, 128, self.t, self.sides[0].hurt)
         self.draw_effects(s)
         if self.tutorial:
             self.lesson_box(s)
             return
-        if duet:
+        if self.two:
+            self.two_hud(s, now, stage)
+        elif duet:
             self.duet_hud(s, now)
         else:
             self.hud(s, now)
         if self.mode == "mirror":
-            text(s, "MIRROR: LEFT AND RIGHT SWAPPED", CX, 6, TEAL, 1, "c")
-        if self.phase == "command":
-            for p in self.sides:
+            text(s, "MIRROR: LEFT AND RIGHT SWAPPED", CX, 246 if self.two else 6, TEAL, 1, "c")
+        if self.phase in ("command", "impact"):
+            for p in self.players:
                 self.draw_command(s, p)
-        elif self.phase == "impact":
-            for p in self.sides:
-                self.draw_command(s, p)
-            if self.last_hit:
-                x, y = self.foe_spot()
-                text(s, str(self.last_hit), x, y - 50 + (10 if duet else 0) - int((1.1 - self.wait) * 12), AMBER, 3, "c")
+            for i, f in enumerate(self.foes):
+                if self.phase == "impact" and f.took:
+                    x, y = self.foe_spot(i)
+                    small = self.duet and len(self.foes) == 2
+                    text(s, str(f.took), x, max(2, y - (24 if small else 40 if duet else 50) - int((1.1 - self.wait) * 12)), AMBER, 2 if small else 3, "c")
         elif self.phase == "speech":
             self.draw_speech(s)
         elif self.phase == "guard" and self.turn > 1 and self.banner and now < self.turn_start + 1.3:
@@ -3596,15 +3996,61 @@ class Game:
             return 1.0
         return max(0, min(1, (now - self.turn_start) / max(1, self.turn_end - self.turn_start)))
 
-    def foe_bar(self, s, x, y, w):
+    def draw_foes(self, s, stage):
+        pair = len(self.foes) == 2
+        for i, f in enumerate(self.foes):
+            x, y = self.foe_spot(i)
+            roof = not self.tutorial and (stage or not pair and not self.duet) or self.tutorial
+            last = self.phase == "dying" and f.took
+            if roof and (f.hurt > 0 or last or not f.alive):
+                draw_roof(s, x, y)
+            if not f.alive and not self.goodbye:   # falling foes flicker out
+                left = self.wait - 0.5 if last else f.gone if f.gone else 1 if self.phase == "impact" else 0
+                if left <= 0 or left < 1 and self.t % 0.12 > 0.07:
+                    continue
+            if f.hurt > 0:
+                x += int(math.sin(f.hurt * 60) * 5 * f.hurt / 0.6)
+            if pair and not stage:
+                draw_foe_small(s, f.n, x, y, self.t + i, self.beat, self.aim, self.form)
+            else:
+                draw_foe(s, f.n, x, y, self.t + i, self.beat, self.aim, roof, self.form)
+
+    def two_hud(self, s, now, stage):
+        """One player, two lanterns: shared HP along the bottom, a bar for each foe."""
+        p = self.sides[0]
+        if stage:
+            for i, f in enumerate(self.foes):
+                x = (24, 320)[i]
+                panel(s, x, 6, 136, 34)
+                text(s, f.name, x + 9, 14, COPPER if f.alive else DIM)
+                text(s, str(f.hp) if f.alive else "DOWN", x + 127, 14, CREAM if f.alive else DIM, 1, "r")
+                self.foe_bar(s, x + 9, 27, 118, f)
+        else:
+            text(s, "WASD", 8, 6, P_COL[0])
+            text(s, "ARROWS", 472, 6, P_COL[1], 1, "r")
+            text(s, "%d" % p.score, 8, 18, CREAM)
+            text(s, "%d COMBO" % p.combo, 472, 18, TEAL if p.combo >= 25 else CREAM, 1, "r")
+            for i, f in enumerate(self.foes):
+                self.foe_bar(s, (186, 242)[i], 63, 52, f)
+            s.fill((50, 44, 74), (214, 70, 52, 2))
+            s.fill(TEAL, (214, 70, int(52 * self.progress(now)), 2))
+        s.fill(INK, (6, 255, 468, 14))
+        s.fill((60, 30, 52), (8, 257, 464, 10))
+        s.fill(CREAM, (8, 257, int(464 * p.hp_show / self.maxhp), 10))
+        s.fill(EMBER, (8, 257, int(464 * p.hp / self.maxhp), 10))
+        s.fill(AMBER, (8, 257, int(464 * p.hp / self.maxhp), 2))
+        s.fill(INK, (CX - 62, 257, 124, 10))
+        text(s, "LV %d   " % self.flame + ("ENDLESS" if self.endless else "%d/%d" % (p.hp, self.maxhp)) + ("   ADMIN" if self.admin else ""), CX, 259, CREAM, 1, "c")
+
+    def foe_bar(self, s, x, y, w, f):
         s.fill(INK, (x - 1, y - 1, w + 2, 6))
         s.fill((60, 30, 52), (x, y, w, 4))
-        s.fill(CREAM, (x, y, int(w * self.foe_show / self.foe_max), 4))
-        s.fill((226, 70, 90), (x, y, math.ceil(w * self.foe_hp / self.foe_max), 4))
+        s.fill(CREAM, (x, y, int(w * f.show / f.max), 4))
+        s.fill((226, 70, 90), (x, y, math.ceil(w * f.hp / f.max), 4))
 
     def draw_command(self, s, p):
-        a, duet = p.act, len(self.sides) == 2
-        cx = p.cx
+        a, duet = p.act, self.duet
+        cx = CX if self.two else p.cx
         if a["step"] == "strike":          # a spark runs along the diagonal; the middle hurts most
             x0, y0, x1, y1 = cx - 72, CY + 52, cx + 72, CY - 52
             ink = [(x0 - 12, y0 - 2), (x1 - 12, y1 - 14), (x1 + 12, y1 + 2), (x0 + 12, y0 + 14)]
@@ -3628,6 +4074,22 @@ class Game:
         elif a["step"] == "strike":
             panel(s, cx - w // 2, 208, w, 26, AMBER)
             text(s, "HIT THE MIDDLE!  " + ("ANY KEY" if duet else "PRESS Z"), cx, 217, CREAM, 1, "c")
+        elif a["step"] == "target":
+            alive = [f for f in self.foes if f.alive]
+            h = 38 + 18 * len(alive)
+            panel(s, cx - w // 2, 246 - h, w, h, EMBER)
+            text(s, "STRIKE WHO?", cx - 78, 256 - h, DIM)
+            for i, f in enumerate(alive):
+                y, on = 270 - h + i * 18, i == a["sel"]
+                text(s, f.name, cx - 64, y, AMBER if on else CREAM)
+                self.foe_bar(s, cx + 30, y + 1, 48, f)
+                if on:
+                    self.cursor(s, cx - 80, y)
+                    if self.t % 0.5 < 0.3:         # point at them, too
+                        x, ty = self.foe_spot(self.foes.index(f))
+                        top = ty - (26 if len(self.foes) == 2 and not self.two else 62)
+                        if top > 4:
+                            poly(s, AMBER, [(x - 6, top - 8), (x + 6, top - 8), (x, top)])
         elif a["step"] == "menu":
             panel(s, cx - w // 2, 184, w, 60, P_COL[self.sides.index(p)] if duet else CREAM)
             for i, word in enumerate(("STRIKE", "BAG  (%d/%d)" % (p.items(), BAG_SIZE))):
@@ -3657,7 +4119,7 @@ class Game:
         if self.title:
             text(s, self.title, CX, y + 10, AMBER, 2 if text_w(self.title, 2) < 220 else 1, "c")
             y += 18
-        text(s, FOES[self.level][0], 134, y + 10, COPPER)
+        text(s, self.speaker.name, 134, y + 10, COPPER)
         left = int(self.st * 45)
         for i, ln in enumerate(rows):
             text(s, ln[:max(0, left)], 134, y + 23 + i * 12)
@@ -3681,7 +4143,8 @@ class Game:
             text(s, "ENDLESS" if self.endless else str(p.hp), 236 if i == 0 else 244, 246 if self.endless and i else 259, P_COL[i], 1, "r" if i == 0 else "l")
         s.fill((50, 44, 74), (200, 2, 80, 3))
         s.fill(TEAL, (200, 2, int(80 * self.progress(now)), 3))
-        self.foe_bar(s, 180, 8, 120)
+        for i, f in enumerate(self.foes):
+            self.foe_bar(s, 180 if len(self.foes) == 1 else (186, 242)[i], 8 if len(self.foes) == 1 else 63, 120 if len(self.foes) == 1 else 52, f)
 
     def lesson_box(self, s):
         name, advice, kinds, goal, _ = LESSONS[min(self.lesson, len(LESSONS) - 1)]
@@ -3708,9 +4171,10 @@ class Game:
         p = self.sides[0]
         panel(s, 376, 84, 96, 104)
         panel(s, 6, 6, 112, 34)
-        text(s, FOES[self.level][0], 15, 14, COPPER)
-        text(s, "%d" % self.foe_hp, 109, 14, CREAM, 1, "r")
-        self.foe_bar(s, 15, 27, 94)
+        f = self.foes[0]
+        text(s, f.name, 15, 14, COPPER)
+        text(s, "%d" % f.hp, 109, 14, CREAM, 1, "r")
+        self.foe_bar(s, 15, 27, 94, f)
         text(s, "MAP", 386, 95, DIM)
         text(s, str(self.level), 462, 95, AMBER, 1, "r")
         text(s, "SCORE", 386, 111, DIM)
