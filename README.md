@@ -47,9 +47,15 @@ Clearing maps earns XP, up to level 20. Each level adds 4 HP (20 HP at level 1, 
 
 Modes (title screen, or Tab on the map screen): **Normal**, **Mirror** (left and right swapped) and **Duet** (two players: WASD against arrow keys. Last flame standing wins, then most HP, then score).
 
-Keys: arrows or WASD turn the shield, Z/Enter confirms, X/Esc goes back or pauses, F is fullscreen.
+Keys: arrows or WASD turn the shield in steps of 45 degrees. The mouse turns it to any angle: push it the way you want to face, or circle it to go round and round. With two lanterns the mouse has the right one. With the mouse, a block counts when the arrow touches the shield, and it is PERFECT near the middle. The cursor is hidden while the game runs.
+
+Z/Enter confirms, X/Esc goes back or pauses, F is fullscreen.
 
 A playable tutorial with an endless flame starts the first time you press Play. Replay it any time from the main menu.
+
+### Terms
+
+The first time the game opens you must read and accept the terms, safety notice and privacy notice ([TERMS.md](TERMS.md)). Read them again any time from Options.
 
 ### Saves
 
