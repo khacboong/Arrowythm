@@ -1,4 +1,4 @@
-# Strontythm
+# Arrowythm
 A rhythm game inspired by Undyne the Undying in Undertale
 
 
@@ -8,7 +8,7 @@ A pixel shield-rhythm prototype. You are a small flame in a lantern, and a haunt
 
 ```
 python3 -m pip install -r requirements.txt
-python3 strontythm.py
+python3 arrowythm.py
 ```
 
 | Arrow | How to block it |
@@ -55,9 +55,11 @@ A playable tutorial with an endless flame starts the first time you press Play. 
 
 Scores, XP, opened maps, your fruit bag, settings and your last map save automatically:
 
-- macOS: `~/Library/Application Support/Strontythm/save.json`
-- Windows: `%APPDATA%\Strontythm\save.json`
-- Linux: `~/.local/share/Strontythm/save.json`
+- macOS: `~/Library/Application Support/Arrowythm/save.json`
+- Windows: `%APPDATA%\Arrowythm\save.json`
+- Linux: `~/.local/share/Arrowythm/save.json`
+
+The game used to be called Strontythm. A save from that time is picked up by itself.
 
 ### Music
 
@@ -80,4 +82,4 @@ Type `admin` on the title screen to change your HP, up to 999 or infinite, or to
 
 ### Tuning
 
-All difficulty numbers come from `difficulty(n)` near the top of `strontythm.py`, which works up to level 100. Arrows land at least 0.3 s apart, or 0.2 s from map 40 on (`min_gap`). Special attacks may fire bursts 0.1 s apart, but only from one side. Arrow speed depends on the attack: see `ATTACKS` and the `Attacks` class.
+All difficulty numbers come from `difficulty(n)` near the top of `arrowythm.py`, which works up to level 100. Arrows land at least 0.3 s apart, or 0.2 s from map 40 on (`min_gap`). Special attacks may fire bursts 0.1 s apart, but only from one side. Arrow speed depends on the attack: see `ATTACKS` and the `Attacks` class.

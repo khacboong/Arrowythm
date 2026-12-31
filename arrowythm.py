@@ -1,6 +1,6 @@
-"""STRONTYTHM - a pixel shield-rhythm prototype.
+"""ARROWYTHM - a pixel shield-rhythm prototype.
 
-Run:  python3 strontythm.py        (needs pygame-ce or pygame)
+Run:  python3 arrowythm.py        (needs pygame-ce or pygame)
 Turn: arrow keys / WASD           Confirm: Z / Enter / Space
 Back or pause: X / Esc            Fullscreen: F
 """
@@ -22,7 +22,7 @@ ASSETS = os.path.join(HERE, "assets")
 OLD_SAVE = os.path.join(HERE, "save.json")      # where the first version saved
 
 
-def save_folder():
+def save_folder(name="Arrowythm"):
     """The usual per-user place for game saves on each system."""
     home = os.path.expanduser("~")
     if sys.platform == "darwin":
@@ -31,10 +31,11 @@ def save_folder():
         base = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
     else:
         base = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
-    return os.path.join(base, "Strontythm")
+    return os.path.join(base, name)
 
 
 SAVE = os.path.join(save_folder(), "save.json")
+FORMER_SAVE = os.path.join(save_folder("Strontythm"), "save.json")      # from before the game was renamed
 
 W, H = 480, 270
 CX, CY = 240, 136          # the lantern never leaves this spot
@@ -392,7 +393,7 @@ ENDING = ["THE WIND STOPS.",
           "BY MORNING SHE IS GONE. IT IS THE FIRST QUIET DAY IN YEARS.",
           "ACROSS THE EMPTY TOWN, ONE WINDOW LIGHTS UP. THEN ANOTHER. THEN ANOTHER.",
           "SOMEBODY HAS TO MAKE THE ROUNDS TONIGHT, LITTLE EMBER.",
-          "THANK YOU FOR PLAYING STRONTYTHM."]
+          "THANK YOU FOR PLAYING ARROWYTHM."]
 
 # What foes say between turns. "soft" lines are for the sad ones after map 40.
 SAY = {
@@ -2647,7 +2648,7 @@ class Game:
         global ART
         pygame.mixer.pre_init(44100, -16, 2, 512)
         pygame.init()
-        pygame.display.set_caption("STRONTYTHM")
+        pygame.display.set_caption("ARROWYTHM")
         flags = pygame.SCALED | pygame.RESIZABLE
         try:
             self.scr = pygame.display.set_mode((W, H), flags, vsync=1)
@@ -2670,7 +2671,7 @@ class Game:
 
     def load_save(self):
         """Read the save, falling back to its backup, then to the old location."""
-        for path in (SAVE, SAVE + ".bak", OLD_SAVE):
+        for path in (SAVE, SAVE + ".bak", FORMER_SAVE, OLD_SAVE):
             try:
                 with open(path, encoding="utf-8") as f:
                     data = json.load(f)
@@ -3659,7 +3660,7 @@ class Game:
         pygame.display.flip()
 
     def logo(self, s, x, y):
-        word = "STRONTYTHM"
+        word = "ARROWYTHM"
         for i, ch in enumerate(word):
             yy = y + round(math.sin(self.t * 2 + i * 0.6) * 1.6)
             px = x - text_w(word, 5) // 2 + i * 30
