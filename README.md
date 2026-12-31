@@ -23,9 +23,13 @@ python3 strontythm.py
 | Spiral (rare) | Circles you before it strikes |
 | Rainbow (rare) | Follow the rule of its last colour |
 
-50 levels in five chapters, each with its own foe and a full song. Every tenth level is a boss: the song repeats, harder each time. Level 50 has three rounds and an ending.
+50 maps in five chapters, each with its own foe and a full song. Every tenth map is a boss: the song repeats, harder each time. Map 50 has three rounds and an ending. Beat a map to open the next one.
 
-Modes (title screen, or Tab on the level screen): **Normal**, **Mirror** (left and right swapped) and **Duet** (two players: WASD against arrow keys. Last flame standing wins, then most HP, then score).
+### Flame level
+
+Clearing maps earns XP, up to level 20. Each level adds 4 HP (20 HP at level 1, 96 at level 20). Clearing all 50 maps once brings you to level 15; a second full run reaches 20 (replays give 85% XP). Duet uses your HP but earns no XP.
+
+Modes (title screen, or Tab on the map screen): **Normal**, **Mirror** (left and right swapped) and **Duet** (two players: WASD against arrow keys. Last flame standing wins, then most HP, then score).
 
 Keys: arrows or WASD turn the shield, Z/Enter confirms, X/Esc goes back or pauses, F is fullscreen.
 
@@ -33,7 +37,7 @@ A playable tutorial with an endless flame starts the first time you press Play. 
 
 ### Saves
 
-Scores, settings and your last level save automatically:
+Scores, XP, opened maps, settings and your last map save automatically:
 
 - macOS: `~/Library/Application Support/Strontythm/save.json`
 - Windows: `%APPDATA%\Strontythm\save.json`
@@ -43,7 +47,7 @@ Scores, settings and your last level save automatically:
 
 No commercial songs are included. The game looks for your own copies in this folder, the folder above it, `~/Downloads` and `~/Music`, by words in the file name:
 
-| Levels | Words |
+| Maps | Words |
 | --- | --- |
 | 1-10 | death, glamo |
 | 11-20 | hopes, dreams |
@@ -56,7 +60,7 @@ If a song has no beat map yet, the game works out its beat the first time you pl
 
 ### Admin panel
 
-Type `admin` on the title screen to change your starting HP, up to 999 or infinite. Runs with changed HP do not save best scores.
+Type `admin` on the title screen to change your HP, up to 999 or infinite, or to open every map. Runs with changed HP, or on maps you have not reached, save no scores, XP or progress.
 
 ### Tuning
 

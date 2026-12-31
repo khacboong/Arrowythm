@@ -90,11 +90,37 @@ def difficulty(n, boost=0.0):
         "rare_every": max(6.0, 10 - 0.15 * n),             # seconds between rare arrows
         "green_every": max(3.2, 6.0 - 0.06 * n),           # seconds between green ones
         "doubles": 0 if n < 14 else min(0.5, 0.04 * (n - 13)),  # quick pairs, 0.2s or a little more
-        "damage": 5 if n == FINAL else min(4, 2 + int(x) // 5),
+        "damage": 8 if n == FINAL else 6 if n > 40 else 5 if n > 30 else min(4, 2 + int(x) // 5),
     }
 
 BASE_HP = 20
-HP_CHOICES = [20, 30, 50, 100, 200, 500, 999, 0]     # admin panel; 0 means infinite
+HP_CHOICES = [20, 30, 50, 100, 200, 500, 999, 0]     # admin panel; 20 means "by level", 0 infinite
+
+# ============================================================== FLAME LEVEL ==
+# The player's own level. Clearing maps gives XP, and each level gives more HP.
+MAX_FLAME = 20
+RUN_FLAME = 15             # the level reached by clearing every map once
+HP_PER_FLAME = 4
+REPLAY_XP = 0.85           # share of the XP for clearing a map again (a second full run reaches 20)
+
+
+def map_xp(n, again=False):
+    xp = (20 + 4 * n) * (2 if n in BOSSES else 1)
+    return int(xp * REPLAY_XP) if again else xp
+
+
+def flame_need(lv):
+    """Total XP needed for a level, tuned so one full run ends exactly on RUN_FLAME."""
+    run = sum(map_xp(n) for n in range(1, MAX_LEVEL + 1))
+    return math.ceil(run * 0.98 * ((lv - 1) / (RUN_FLAME - 1)) ** 2)
+
+
+def flame_of(xp):
+    return max(lv for lv in range(1, MAX_FLAME + 1) if xp >= flame_need(lv))
+
+
+def flame_hp(lv):
+    return BASE_HP + HP_PER_FLAME * (lv - 1)
 
 # Arrows do not all fly at one speed: it depends on the attack they belong to.
 # name: first level it can appear in
@@ -2036,8 +2062,10 @@ class Game:
         except pygame.error:
             self.scr = pygame.display.set_mode((W, H), flags)
         self.view = pygame.Surface((W, H))
-        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False, "hp": BASE_HP, "mode": "normal"}
+        self.opts = {"music": 7, "sfx": 7, "offset": 0, "songs": True, "shake": True, "tutor": False, "hp": BASE_HP, "mode": "normal", "maps": False}
         self.best, self.old_best, self.level = {}, {}, 1
+        self.xp, self.cleared = 0, set()
+        self.gain, self.was = 0, 1
         self.load_save()
         ART = Art()
         self.snd = Sound(self.opts)
@@ -2067,6 +2095,16 @@ class Game:
                 self.old_best, best, level = best, {}, 1
             self.opts.update(opts)
             self.best, self.level = best, level
+            try:
+                if "cleared" in data:
+                    self.cleared = {int(n) for n in data["cleared"] if 1 <= int(n) <= MAX_LEVEL}
+                    self.xp = max(0, int(data.get("xp", 0)))
+                else:                      # a save from before levels: maps already beaten still count
+                    self.cleared = {int(k.lstrip("M")) for k in best}
+                    self.xp = sum(map_xp(n) for n in self.cleared)
+            except (ValueError, TypeError):
+                pass
+            self.level = self.nearest(level)
             if path != SAVE:
                 self.save()
             return
@@ -2077,12 +2115,40 @@ class Game:
             os.makedirs(os.path.dirname(SAVE), exist_ok=True)
             with open(SAVE + ".tmp", "w", encoding="utf-8") as f:
                 json.dump({"version": 2, "opts": self.opts, "best": self.best, "level": self.level,
-                           "old_best": self.old_best}, f)
+                           "old_best": self.old_best,
+                           "xp": self.xp, "cleared": sorted(self.cleared)}, f)
             if os.path.exists(SAVE):
                 os.replace(SAVE, SAVE + ".bak")
             os.replace(SAVE + ".tmp", SAVE)
         except OSError as e:
             print("Could not save:", e)
+
+    # -------------------------------------------------------------- progress
+    def earned(self, n):
+        """Maps open one at a time: beat one to reach the next."""
+        return n == 1 or n in self.cleared or n - 1 in self.cleared
+
+    def playable(self, n):
+        return 1 <= n <= MAX_LEVEL and (self.opts["maps"] or self.earned(n))
+
+    def nearest(self, n):
+        while not self.playable(n):
+            n -= 1
+        return n
+
+    def reward(self):
+        """XP for the map just cleared."""
+        self.was = flame_of(self.xp)
+        self.gain = 0 if self.admin else map_xp(self.level, self.level in self.cleared)
+        if not self.admin:
+            self.xp = min(self.xp + self.gain, flame_need(MAX_FLAME))
+            self.cleared.add(self.level)
+
+    def xp_bar(self, s, x, y, w):
+        lv = flame_of(self.xp)
+        a, b = flame_need(lv), flame_need(min(MAX_FLAME, lv + 1))
+        s.fill((50, 44, 74), (x, y, w, 3))
+        s.fill(TEAL, (x, y, w if lv == MAX_FLAME else int(w * (self.xp - a) / (b - a)), 3))
 
     def go(self, state):
         self.state, self.sel, self.st, self.typed = state, 0, 0.0, 0
@@ -2215,8 +2281,9 @@ class Game:
             self.sel = (self.sel + {LEFT: -1, RIGHT: 1, UP: -10, DOWN: 10}[d]) % MAX_LEVEL
             self.snd.play("move")
         elif k in OK:
-            self.snd.play("ok")
-            self.begin(self.sel + 1)
+            self.snd.play("ok" if self.playable(self.sel + 1) else "back")
+            if self.playable(self.sel + 1):
+                self.begin(self.sel + 1)
         elif k == pygame.K_TAB:
             self.cycle_mode()
 
@@ -2231,15 +2298,27 @@ class Game:
     def key_admin(self, k):
         if self.back(k):
             return
-        d = KEYS.get(k)
+        d, n = KEYS.get(k), len(HP_CHOICES)
         if d is not None:
-            self.sel = (self.sel + {LEFT: -1, RIGHT: 1, UP: -4, DOWN: 4}[d]) % len(HP_CHOICES)
+            if self.sel == n:              # the row below the HP boxes
+                if d in (LEFT, RIGHT):
+                    self.opts["maps"] = not self.opts["maps"]
+                else:
+                    self.sel = HP_CHOICES.index(self.opts["hp"])
+            elif d == DOWN and self.sel >= 4 or d == UP and self.sel < 4:
+                self.sel = n
+            else:
+                self.sel = (self.sel + {LEFT: -1, RIGHT: 1, UP: -4, DOWN: 4}[d]) % n
             self.snd.play("move")
         elif k in OK:
             self.snd.play("ok")
-            self.go("title")
-            return
-        self.opts["hp"] = HP_CHOICES[self.sel]
+            if self.sel != n:
+                self.go("title")
+                return
+            self.opts["maps"] = not self.opts["maps"]
+        if self.sel < n:
+            self.opts["hp"] = HP_CHOICES[self.sel]
+        self.level = self.nearest(self.level)
         self.save()
 
     def key_options(self, k):
@@ -2380,8 +2459,9 @@ class Game:
         hp = BASE_HP if self.tutorial else self.opts["hp"]
         self.mode = "normal" if self.tutorial else self.opts["mode"]
         self.endless = self.tutorial or hp == 0
-        self.admin = not self.tutorial and hp != BASE_HP
-        self.maxhp = hp or BASE_HP
+        self.admin = not self.tutorial and (hp != BASE_HP or not self.earned(self.level))
+        self.flame = flame_of(self.xp)
+        self.maxhp = BASE_HP if self.tutorial else flame_hp(self.flame) if hp in (BASE_HP, 0) else hp
         spots = (120, 360) if self.mode == "duet" else (CX,)
         self.luck = random.randrange(1 << 30)
         # the same chart for both players, so a duet is fair
@@ -2399,7 +2479,7 @@ class Game:
             self.state, self.sel = "pause", 0
 
     def pause_items(self):
-        return ("RESUME", "RESTART", "NEXT LESSON", "SKIP TUTORIAL") if self.tutorial else ("RESUME", "RESTART", "LEVELS")
+        return ("RESUME", "RESTART", "NEXT LESSON", "SKIP TUTORIAL") if self.tutorial else ("RESUME", "RESTART", "MAPS")
 
     def key_pause(self, k):
         hit = self.pick(k, len(self.pause_items()))
@@ -2429,7 +2509,7 @@ class Game:
 
     def key_result(self, k):
         if self.st > 0.8:
-            n = 3 if self.level < MAX_LEVEL else 2
+            n = 3 if self.playable(self.level + 1) else 2
             if self.pick(k, n):
                 if n == 3 and self.sel == 0:
                     self.begin(self.level + 1)
@@ -2563,7 +2643,7 @@ class Game:
         p.flash = 1.0
         if self.tutorial:
             self.count, self.tip = self.count + 1, "GREAT! RIGHT ON THE BEAT." if a.sharp else "BLOCKED!"
-        heal = (4 if a.kind == "gold" else 0) + (2 if p.combo % 20 == 0 else 0)
+        heal = (max(4, self.maxhp // 8) if a.kind == "gold" else 0) + (max(2, self.maxhp // 20) if p.combo % 20 == 0 else 0)
         if heal and (p.hp < self.maxhp or a.kind == "gold"):
             p.hp = min(self.maxhp, p.hp + heal)
             self.snd.play("heal")
@@ -2605,6 +2685,7 @@ class Game:
         self.record = not self.admin and (not old or p.score > old[0])
         if self.record:
             self.best[self.best_key(self.level)] = [p.score, self.rank]
+        self.reward()
         self.save()
         if self.level == FINAL:
             self.go("ending")
@@ -2728,17 +2809,23 @@ class Game:
         self.logo(s, 218, 26)
         text(s, "KEEP THE LITTLE LIGHT LIT", 240, 74, CREAM, 1, "c")
         panel(s, 168, 94, 144, 98)
-        for i, item in enumerate(("PLAY", "MODE", "TUTORIAL", "LEVELS", "HOW TO PLAY", "OPTIONS", "QUIT")):
+        for i, item in enumerate(("PLAY", "MODE", "TUTORIAL", "MAPS", "HOW TO PLAY", "OPTIONS", "QUIT")):
             on = i == self.sel
-            label = "PLAY LEVEL %d" % self.level if i == 0 else "MODE: < %s >" % self.opts["mode"] if i == 1 else item
+            label = "PLAY MAP %d" % self.level if i == 0 else "MODE: < %s >" % self.opts["mode"] if i == 1 else item
             text(s, label, 200, 102 + i * 12, AMBER if on else CREAM)
             if on:
                 self.cursor(s, 183, 102 + i * 12)
         draw_hero(s, 384, 206, self.t)
         draw_shield(s, 384, 206, self.t * 0.9)
+        lv = flame_of(self.xp)
+        panel(s, 324, 126, 132, 48, TEAL)
+        text(s, "FLAME LV %d" % lv, 336, 136, AMBER)
+        text(s, "HP %d" % flame_hp(lv), 444, 136, CREAM, 1, "r")
+        text(s, "TOP LEVEL!" if lv == MAX_FLAME else "%d XP TO NEXT" % (flame_need(lv + 1) - self.xp), 336, 149, DIM)
+        self.xp_bar(s, 336, 162, 108)
         panel(s, 96, 204, 236, 38)
         note = ("THE WIND IS PICKING UP. READY?", MODE_INFO[self.opts["mode"]], "PRACTISE EVERY ARROW. YOUR FLAME CANNOT GO OUT.",
-                "FIFTY FOES, FIVE CHAPTERS, FIVE BOSSES.",
+                "FIFTY MAPS. BEAT ONE TO OPEN THE NEXT, AND LEVEL UP.",
                 "NINE KINDS OF ARROW. ONE SMALL SHIELD.", "SOUND, TIMING AND SCREEN SHAKE.",
                 "THE LANTERN WILL BE HERE WHEN YOU RETURN.")[self.sel]
         shown = note[:int((self.st - self.typed) * 40)]
@@ -2749,10 +2836,10 @@ class Game:
     def draw_levels(self, s):
         n = self.sel + 1
         self.backdrop(s, self.sky_of(n))
-        text(s, CHAPTERS[self.sel // 10][1], 240, 8, AMBER, 2, "c")
+        text(s, CHAPTERS[self.sel // 10][1], 41, 8, AMBER, 2)
         for i in range(MAX_LEVEL):
             x, y, on = 41 + (i % 10) * 40, 28 + (i // 10) * 22, i == self.sel
-            b = self.best.get(self.best_key(i + 1))
+            b, free = self.best.get(self.best_key(i + 1)), self.playable(i + 1)
             edge = AMBER if on else EMBER if i + 1 in BOSSES else CREAM if i // 10 == self.sel // 10 else DIM
             s.fill(INK, (x, y, 38, 19))
             s.fill(edge, (x + 1, y, 36, 1))
@@ -2761,12 +2848,25 @@ class Game:
             s.fill(edge, (x + 37, y + 1, 1, 17))
             if on:
                 s.fill((60, 44, 40), (x + 2, y + 2, 34, 15))
-            text(s, str(i + 1), x + 5, y + 6, AMBER if on else CREAM)
+            text(s, str(i + 1), x + 5, y + 6, AMBER if on else CREAM if free else (74, 70, 98))
+            if not free:                   # a small padlock
+                s.fill(COPPER_D, (x + 26, y + 9, 7, 5))
+                s.fill(COPPER_D, (x + 27, y + 6, 1, 3))
+                s.fill(COPPER_D, (x + 31, y + 6, 1, 3))
+                s.fill(COPPER_D, (x + 28, y + 5, 3, 1))
             if b:
                 text(s, b[1], x + 34, y + 6, TEAL, 1, "r")
         d, key, boss = difficulty(n), song_key(n), n in BOSSES
         panel(s, 41, 142, 398, 104)
         ok = self.snd.found[key] and self.opts["songs"]
+        lv = flame_of(self.xp)
+        text(s, "FLAME LV %d  HP %d" % (lv, flame_hp(lv)), 438, 12, TEAL, 1, "r")
+        if not self.playable(n):
+            text(s, "%d. ???" % n, 53, 151, DIM)
+            text(s, "LOCKED", 240, 176, EMBER, 2, "c")
+            text(s, "BEAT MAP %d FIRST." % (n - 1), 240, 200, CREAM, 1, "c")
+            text(s, "Z START   TAB CHANGE MODE   X BACK", 240, 254, DIM, 1, "c")
+            return
         text(s, "%d. %s" % (n, NAMES[n]), 53, 151, AMBER)
         text(s, ("BOSS: " if boss else "VS ") + FOES[n][0], 53, 164, EMBER if boss else CREAM)
         text(s, "SONG: " + (SONGS[key][1] if ok else TUNES[tune_key(n)]), 53, 177, CREAM)
@@ -2779,14 +2879,16 @@ class Game:
         text(s, "MODE: %s" % self.opts["mode"], 53, 216, TEAL)
         b = self.best.get(self.best_key(n))
         text(s, "WASD VS ARROW KEYS" if self.opts["mode"] == "duet" else "BEST %d" % b[0] if b else "NOT CLEARED YET", 53, 229, CREAM if b else DIM)
-        text(s, "ARROWS", 268, 155, DIM)
+        if self.opts["mode"] != "duet":
+            text(s, "XP +%d" % map_xp(n, n in self.cleared), 427, 229, TEAL, 1, "r")
+        text(s, "ARROWS", 268, 151, DIM)
         for i, k in enumerate(MAIN):
             if n >= MAIN[k]:
-                draw_arrow(s, 288 + i * 32, 176, 0, k)
-        text(s, "SOMETIMES", 268, 199, DIM)
+                draw_arrow(s, 288 + i * 32, 170, 0, k)
+        text(s, "SOMETIMES", 268, 188, DIM)
         for i, k in enumerate(RARE):
             if n >= RARE[k]:
-                draw_arrow(s, 288 + i * 32, 220, 0, k, 1.0, k == "rainbow")
+                draw_arrow(s, 288 + i * 32, 207, 0, k, 1.0, k == "rainbow")
         text(s, "Z START   TAB CHANGE MODE   X BACK", 240, 254, DIM, 1, "c")
 
     def draw_help(self, s):
@@ -2827,7 +2929,7 @@ class Game:
         text(s, "MORE ARROWS", 240, 10, AMBER, 2, "c")
         text(s, "GREEN IS COMMON. THE OTHERS ONLY SHOW UP NOW AND THEN.", 240, 30, CREAM, 1, "c")
         info = (("green", "GREEN", "A LONG TAIL. KEEP THE SHIELD THERE UNTIL IT ENDS."),
-                ("gold", "GOLD", "FAST! BLOCK IT TO HEAL 4. A MISS DOES NOT HURT."),
+                ("gold", "GOLD", "FAST! BLOCK IT TO HEAL. A MISS DOES NOT HURT."),
                 ("black", "BLACK", "STOPS, WAITS, THEN RUSHES IN. FACE ITS SIDE."),
                 ("spiral", "SPIRAL", "CIRCLES YOU FIRST. WATCH WHERE IT TURNS IN."),
                 ("rainbow", "RAINBOW", "CHANGES COLOUR. FOLLOW THE RULE OF THE LAST ONE."))
@@ -2876,23 +2978,28 @@ class Game:
     def draw_admin(self, s):
         self.backdrop(s, 3)
         text(s, "ADMIN PANEL", 240, 22, EMBER, 2, "c")
-        text(s, "STARTING FLAME (HP)", 240, 46, CREAM, 1, "c")
+        text(s, "FLAME (HP)", 240, 46, CREAM, 1, "c")
         for i, hp in enumerate(HP_CHOICES):
             x, y, on = 68 + (i % 4) * 88, 64 + (i // 4) * 50, i == self.sel
             panel(s, x, y, 80, 42, AMBER if on else DIM)
-            col = AMBER if on else CREAM
-            if hp:
+            col = AMBER if on else TEAL if hp == self.opts["hp"] else CREAM
+            if hp == BASE_HP:
+                text(s, "BY LEVEL", x + 42, y + 18, col, 1, "c")
+            elif hp:
                 text(s, str(hp), x + 40, y + 14, col, 2, "c")
             else:
                 text(s, "INFINITE", x + 40, y + 18, col, 1, "c")
             if on:
                 self.cursor(s, x + 5, y + 17)
-        panel(s, 68, 176, 344, 50)
-        hp = HP_CHOICES[self.sel]
-        msg = ("NORMAL GAME. BEST SCORES ARE SAVED." if hp == BASE_HP else
-               "ADMIN RUN. BEST SCORES WILL NOT BE SAVED, SO YOUR REAL ONES STAY FAIR.")
+        on = self.sel == len(HP_CHOICES)
+        panel(s, 68, 164, 344, 26, AMBER if on else DIM)
+        text(s, "OPEN EVERY MAP: < %s >" % ("YES" if self.opts["maps"] else "NO"), 240, 174, AMBER if on else CREAM, 1, "c")
+        panel(s, 68, 194, 344, 46)
+        msg = ("NORMAL GAME. SCORES, XP AND NEW MAPS ARE SAVED." if self.opts["hp"] == BASE_HP and not self.opts["maps"] else
+               "NORMAL HP: MAPS YOU HAVE REACHED STILL COUNT. LOCKED ONES ARE JUST FOR A LOOK." if self.opts["hp"] == BASE_HP else
+               "ADMIN RUN. NO SCORES, XP OR NEW MAPS, SO YOUR REAL PROGRESS STAYS FAIR.")
         for i, ln in enumerate(wrap(msg, 52)):
-            text(s, ln, 80, 188 + i * 12)
+            text(s, ln, 80, 205 + i * 12)
         text(s, "ARROWS CHOOSE   Z OR X DONE", 240, 246, DIM, 1, "c")
 
     @staticmethod
@@ -2903,7 +3010,7 @@ class Game:
         n, foe = self.level, FOES[self.level]
         self.backdrop(s, self.sky_of(n))
         draw_foe(s, n, 240, 104, self.t, 0, self.t * 0.8)
-        text(s, "LEVEL %d - %s" % (n, NAMES[n]), 240, 12, DIM, 1, "c")
+        text(s, "MAP %d - %s" % (n, NAMES[n]), 240, 12, DIM, 1, "c")
         text(s, foe[0], 240, 24, EMBER if n in BOSSES else AMBER, 2, "c")
         text(s, foe[1], 240, 42, CREAM, 1, "c")
         panel(s, 60, 186, 360, 66, EMBER if n in BOSSES else CREAM)
@@ -3053,7 +3160,7 @@ class Game:
     def hud(self, s, now):
         p = self.sides[0]
         panel(s, 376, 84, 96, 104)
-        text(s, "LEVEL" if self.rounds == 1 else "ROUND %d" % self.round, 386, 95, DIM)
+        text(s, "MAP" if self.rounds == 1 else "ROUND %d" % self.round, 386, 95, DIM)
         text(s, str(self.level), 462, 95, AMBER, 1, "r")
         text(s, "SCORE", 386, 111, DIM)
         text(s, "%d" % p.score, 462, 111, CREAM, 1, "r")
@@ -3066,7 +3173,7 @@ class Game:
         s.fill((50, 44, 74), (386, 175, 76, 3))
         s.fill(TEAL, (386, 175, int(76 * self.progress(now)), 3))
         panel(s, 376, 194, 96, 32)
-        text(s, "FLAME", 386, 202, DIM)
+        text(s, "LV %d" % self.flame, 386, 202, DIM)
         full = self.maxhp
         text(s, "ENDLESS" if self.endless else "%d/%d" % (p.hp, full), 462, 202,
              CREAM if p.hp > full * 0.3 else (255, 90, 90), 1, "r")
@@ -3100,7 +3207,7 @@ class Game:
         text(s, "THE LIGHT WENT OUT", 240, 122, EMBER, 2, "c")
         text(s, "BUT AN EMBER REMEMBERS HOW TO BURN.", 240, 146, CREAM, 1, "c")
         text(s, "%d BLOCKED   BEST COMBO %d" % (self.sides[0].perfect + self.sides[0].good, self.sides[0].maxcombo), 240, 162, DIM, 1, "c")
-        self.menu_box(s, ("TRY AGAIN", "LEVELS"), 184)
+        self.menu_box(s, ("TRY AGAIN", "MAPS"), 184)
 
     def draw_result(self, s):
         self.backdrop(s, self.sky_of(self.level))
@@ -3112,8 +3219,8 @@ class Game:
                 ("BEST COMBO", self.sides[0].maxcombo), ("BLOCKED", "%.1f%%" % self.sides[0].accuracy()))
         for i, (n, v) in enumerate(rows):
             if self.st > 0.15 * i:
-                text(s, n, 106, 58 + i * 15, DIM)
-                text(s, str(v), 262, 58 + i * 15, CREAM, 1, "r")
+                text(s, n, 106, 54 + i * 14, DIM)
+                text(s, str(v), 262, 54 + i * 14, CREAM, 1, "r")
         if self.st > 1:
             col = {"S": AMBER, "A": TEAL, "B": CREAM}.get(self.rank, DIM)
             glow(s, 328, 92, 34, mix(INK, col, 0.4))
@@ -3122,8 +3229,16 @@ class Game:
                 text(s, "NEW BEST!", 328, 134, AMBER, 1, "c")
             elif self.admin:
                 text(s, "ADMIN: NOT SAVED", 328, 134, EMBER, 1, "c")
+        if self.st > 1 and not self.admin:
+            now = flame_of(self.xp)
+            text(s, "XP +%d" % self.gain if self.was < MAX_FLAME else "XP MAX", 106, 140, TEAL)
+            text(s, "FLAME LV %d" % now, 262, 140, CREAM, 1, "r")
+            if now > self.was:
+                up = "LEVEL UP!" if self.t % 2 < 1 else "HP %d > %d" % (flame_hp(self.was), flame_hp(now))
+                text(s, up, 328, 145, TEAL, 1, "c")
+            self.xp_bar(s, 106, 150, 156)
         text(s, '%s: %s' % (FOES[self.level][0], FOES[self.level][4]), 240, 163, CREAM, 1, "c")
-        items = ("NEXT LEVEL", "PLAY AGAIN", "LEVELS") if self.level < MAX_LEVEL else ("PLAY AGAIN", "LEVELS")
+        items = ("NEXT MAP", "PLAY AGAIN", "MAPS") if self.playable(self.level + 1) else ("PLAY AGAIN", "MAPS")
         self.menu_box(s, items, 172)
         draw_hero(s, 64, 214, self.t)
         draw_shield(s, 64, 214, self.t * 2)
@@ -3145,7 +3260,7 @@ class Game:
             draw_hero(s, 90 + i * 300, 214, self.t, lit=not p.dead)
             if w == i:
                 draw_shield(s, 90 + i * 300, 214, self.t * 2, 0.4)
-        self.menu_box(s, ("REMATCH", "LEVELS"), 182)
+        self.menu_box(s, ("REMATCH", "MAPS"), 182)
 
     def run(self):
         clock = pygame.time.Clock()
