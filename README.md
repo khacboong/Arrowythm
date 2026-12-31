@@ -14,9 +14,9 @@ python3 strontythm.py
 | Arrow | How to block it |
 | --- | --- |
 | White | Face it |
-| Yellow | Swings a quarter turn clockwise when close, so face the next side round |
+| Yellow | Swings 45 or 90 degrees when close, either way, different every run. The hook points the way: long for 90 (a side), short for 45 (a corner) |
 | Blue | Turn your back: shield faces the opposite way |
-| Curved | Lands on a straight side or a corner, so watch the bend. Hold two keys for a corner. Corners block no other arrow |
+| Curved | Lands on a straight side or a corner, so watch the bend. Hold two keys for a corner. A corner never covers the sides next to it |
 | Green | Keep the shield there until the tail ends |
 | Gold (rare) | Fast. Block it to heal; missing it does no harm |
 | Black (rare) | Stops, waits, then rushes in |
