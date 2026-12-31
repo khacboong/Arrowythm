@@ -146,6 +146,7 @@ def attack_power(lv):
     return 10 + lv
 
 
+SAFE_TIME = 1.0            # seconds you cannot be hurt after taking a hit
 COMBO_SHOWS = 5            # a combo appears beside the ring once it passes this
 CHEERS = {10: "NICE!", 25: "ON FIRE!", 50: "BLAZING!", 100: "UNSTOPPABLE!", 200: "PURE LIGHT!", 400: "LEGEND!"}
 
@@ -2608,6 +2609,7 @@ class Player:
         self.bag = bag
         self.score = self.combo = self.maxcombo = self.perfect = self.good = self.miss = 0
         self.kick = self.lost_t = self.cheer_t = 0.0       # counter animations
+        self.safe = 0.0                    # invincible while above zero
         self.lost, self.cheer = 0, ""
 
 
@@ -3165,6 +3167,8 @@ class Game:
         diff = (self.aim_to - self.aim + math.pi) % (2 * math.pi) - math.pi
         self.aim += diff * min(1, dt * 12)
         for p in self.players:
+            if self.phase == "guard":      # the clock waits while the song does
+                p.safe = max(0, p.safe - dt)
             p.kick, p.lost_t, p.cheer_t = max(0, p.kick - dt * 6), max(0, p.lost_t - dt), max(0, p.cheer_t - dt)
         for f in self.foes:
             f.show += (f.hp - f.show) * min(1, dt * 6)
@@ -3516,6 +3520,11 @@ class Game:
             if self.tutorial:
                 self.tip = OOPS["gold"]
             return
+        if p.safe > 0:                     # still blinking from the last hit: this one passes through
+            self.pop("SAFE", CY - 48, TEAL, 0.4, p.cx)
+            return
+        if not self.tutorial:
+            p.safe = SAFE_TIME
         p.miss += 1
         if p.combo > COMBO_SHOWS:
             p.lost, p.lost_t = p.combo, 0.9
@@ -3979,7 +3988,13 @@ class Game:
             return
         pygame.draw.circle(s, mix(SKIES[sky][1], CREAM, self.beat * 0.4), (cx, CY), R_SHIELD + 4 + int(self.beat * 3), 1)
         blue = any(a.look(now) == "blue" and a.t - now < 0.8 for a in p.live)
-        draw_hero(s, cx, CY, self.t, p.hurt)
+        if p.safe > 0:                     # blink, inside a ring that runs out with the time left
+            for i in range(24):
+                if i / 24 < p.safe / SAFE_TIME:
+                    x, y = polar(cx, CY, -math.pi / 2 + i * math.pi / 12, 16)
+                    s.fill(CREAM, (int(round(x)), int(round(y)), 2, 2))
+        if p.safe <= 0 or self.t % 0.16 < 0.09:
+            draw_hero(s, cx, CY, self.t, p.hurt)
         if self.tutorial and p.live and self.t % 0.4 < 0.28 and not p.live[0].shifting(now):
             # dotted ghost of where the shield should go
             a = p.live[0]
