@@ -14,7 +14,7 @@ python3 arrowythm.py
 | Arrow | How to block it |
 | --- | --- |
 | White | Face it |
-| Yellow | Swings 45 or 90 degrees when close, either way, different every run. The hook points the way: long for 90 (a side), short for 45 (a corner) |
+| Yellow | Always swings a quarter turn clockwise when close, so block the next side round |
 | Blue | Turn your back: shield faces the opposite way |
 | Curved | Lands on a straight side or a corner, so watch the bend. Hold two keys for a corner. A corner never covers the sides next to it |
 | Green | Keep the shield there until the tail ends |

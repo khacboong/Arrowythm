@@ -189,7 +189,7 @@ BOSSES = {10: [2.5], 20: [1.5], 30: [1.0], 40: [1.0], 50: [0.7, 1.4]}
 FOES = [None,
     ("VANE", "THE WEATHERVANE", "A COPPER SPIRIT ON THE TALLEST ROOF. IT POINTS, AND ARROWS FOLLOW. WHITE ARROWS ONLY.",
      "OH. A LITTLE FLAME, ON MY ROOF? I ONLY POINT WHERE THE WIND GOES. HOLD STILL.", "HM. THE WIND LIKES YOU."),
-    ("DRIP", "THE RAIN BUCKET", "IT CATCHES EVERY LEAK IN TOWN AND NEVER COMPLAINS. NEW: YELLOW ARROWS SWING EITHER WAY. THE HOOK SHOWS WHERE.",
+    ("DRIP", "THE RAIN BUCKET", "IT CATCHES EVERY LEAK IN TOWN AND NEVER COMPLAINS. NEW: YELLOW ARROWS SWING A QUARTER TURN CLOCKWISE.",
      "PLIP. FIRE NEAR THE BUCKET? PLOP. THAT IS MY WHOLE JOB, YOU KNOW.", "PLIP... FINE. STAY DRY."),
     ("SOOT", "THE CHIMNEY GHOST", "MADE OF OLD SMOKE AND OLDER GRUDGES. NEW: BLUE ARROWS. TURN YOUR BACK ON THEM.",
      "FLAMES USED TO LIVE BELOW ME. THEY ALL LEFT. DO NOT LOOK AT ME.", "YOU COULD VISIT. SOMETIMES."),
@@ -468,7 +468,7 @@ MODE_INFO = {"normal": "ONE LANTERN, ONE SHIELD.", "mirror": "LEFT AND RIGHT KEY
 # Tutorial lessons: title, advice, arrow kinds, blocks needed, beats between arrows
 LESSONS = [
     ("WHITE", "TURN THE SHIELD TO FACE THE ARROW. USE ARROW KEYS OR WASD.", ("white",), 5, 2),
-    ("YELLOW", "IT SWINGS UP CLOSE, EITHER WAY. LONG HOOK: ONE SIDE. SHORT HOOK: A CORNER, SO HOLD TWO KEYS.", ("yellow",), 8, 2),
+    ("YELLOW", "IT ALWAYS SWINGS A QUARTER TURN CLOCKWISE. BLOCK THE NEXT SIDE ROUND.", ("yellow",), 5, 2),
     ("BLUE", "TURN YOUR BACK! POINT THE SHIELD THE OPPOSITE WAY.", ("blue",), 5, 2),
     ("CURVED", "IT CURVES IN AND LANDS ON A SIDE OR A CORNER. WATCH THE BEND. CORNERS NEED TWO KEYS.", ("curved",), 6, 2),
     ("GREEN", "A LONG TAIL! BLOCK IT AND KEEP THE SHIELD THERE UNTIL IT ENDS.", ("green",), 4, 4),
@@ -479,7 +479,7 @@ LESSONS = [
     ("FRUIT", "BLOCK FRUIT TO PUT IT IN YOUR BAG. IT NEVER HURTS. EAT IT BETWEEN TURNS TO HEAL.", ("apple", "scotch", "cone"), 3, 2),
     ("RAINBOW", "RARE. IT KEEPS CHANGING. FOLLOW THE RULE OF ITS LAST COLOUR.", ("rainbow",), 4, 4),
 ]
-OOPS = {"white": "OOPS! FACE THE SIDE IT COMES FROM.", "yellow": "OOPS! THE HOOK SHOWS WHERE IT SWINGS.",
+OOPS = {"white": "OOPS! FACE THE SIDE IT COMES FROM.", "yellow": "OOPS! ONE SIDE FURTHER, CLOCKWISE.",
         "blue": "OOPS! SHIELD GOES ON THE OTHER SIDE.", "curved": "OOPS! THAT WAS A CORNER. HOLD TWO KEYS.",
         "green": "OOPS! HOLD UNTIL THE TAIL ENDS.", "gold": "TOO QUICK! NO HARM DONE.",
         "black": "OOPS! IT WAITS, THEN RUSHES.", "spiral": "OOPS! WATCH WHERE IT TURNS IN.",
@@ -1326,7 +1326,7 @@ def draw_food(dst, x, y, kind):
         dst.fill((222, 60, 66), (x + 1, y - 9, 2, 2))
 
 
-def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False, swing=2):
+def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False):
     light, dark = A_COL[kind]
     ca, sa = math.cos(ang), math.sin(ang)
     if kind in FOOD:                               # a fruit on a stick with feathers
@@ -1369,9 +1369,8 @@ def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False, swing=2):
     for s in (-1, 1):         # feathers
         a, b = p(-15, bend * 1.6), p(-18, s * 4 + bend * 1.6)
         pygame.draw.line(dst, light, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), 1)
-    if kind == "yellow":      # the hook shows which way it swings: long for 90 degrees, short for 45
-        v = -1 if swing > 0 else 1
-        pts = [p(-9, 3 * v), p(-10, 7 * v), p(-4, 11 * v)] if abs(swing) == 2 else [p(-9, 3 * v), p(-10, 8 * v)]
+    if kind == "yellow":      # a hook on the side it swings towards
+        pts = [p(-9, -3), p(-10, -7), p(-4, -11)]
         pts = [(int(round(a)), int(round(b))) for a, b in pts]
         pygame.draw.lines(dst, INK, False, pts, 4)
         pygame.draw.lines(dst, light, False, pts, 2)
@@ -2376,12 +2375,12 @@ class Arrow:
     __slots__ = ("t", "kind", "start", "dir", "need", "spin", "travel", "state", "ok", "sharp",
                  "final", "hold", "wait", "rush", "turns", "slip", "ease", "show", "swing", "lane")
 
-    def __init__(self, t, kind, start, travel, spin=1, final=None, hold=0.0, wait=0.0, rush=0.3, turns=1.0, swing=2):
+    def __init__(self, t, kind, start, travel, spin=1, final=None, hold=0.0, wait=0.0, rush=0.3, turns=1.0):
         self.t, self.kind, self.start, self.travel, self.spin = t, kind, start, travel, spin
         self.final = final or kind         # the rule that counts; only rainbow differs
         self.hold, self.wait, self.rush, self.turns = hold, wait, rush, turns
         self.lane = 0                      # which lantern it flies at, when one player has two
-        self.swing = swing if self.final == "yellow" else 0     # eighths of a turn, clockwise
+        self.swing = 2 if self.final == "yellow" else 0         # always a quarter turn, clockwise
         self.dir = (start + self.swing) % 8                     # the side it lands on
         self.need = (self.dir + 4) % 8 if self.final == "blue" else self.dir  # where the shield must face
         self.state, self.ok, self.sharp, self.slip = "fly", False, False, 0.0
@@ -2442,15 +2441,10 @@ class Arrow:
         return math.atan2(y1 - y0, x1 - x0)
 
 
-SWINGS = (1, -1, 2, -2)        # yellow arrows turn 45 or 90 degrees, either way
-
-
 def make_arrow(t, kind, side, d, beat, rnd):
     """Build any arrow so that it lands on, or curves in to, the given side."""
     tr = d["travel"]
     pause = beat * 2 if beat < 0.5 else beat       # long enough to notice in a fast song
-    if kind == "yellow":
-        return Arrow(t, kind, side, tr, swing=rnd.choice(SWINGS))
     if kind == "curved":
         turn = 0 if rnd.random() < d["curve_side"] else rnd.choice([1, -1])
         return Arrow(t, kind, (side + turn) % 8, tr, rnd.choice([1, -1]))
@@ -2467,7 +2461,7 @@ def make_arrow(t, kind, side, d, beat, rnd):
         return Arrow(t, kind, side, max(1.6, tr * 1.5), rnd.choice([1, -1]), turns=rnd.choice([0.75, 1.0, 1.25]))
     if kind == "rainbow":
         final = rnd.choice(["white", "blue", "yellow"])
-        a = Arrow(t, kind, side, max(1.2, tr * 1.35), final=final, swing=rnd.choice(SWINGS))
+        a = Arrow(t, kind, side, max(1.2, tr * 1.35), final=final)
         a.show = [rnd.choice(["white", "blue", "yellow"])]
         while len(a.show) < 24:                    # flicker in no fixed order
             a.show.append(rnd.choice([c for c in ("white", "blue", "yellow") if c != a.show[-1]]))
@@ -2568,7 +2562,7 @@ def note_times(song, start, end, d):
 
 
 def build_turn(level, song, start, end, turn, boost=0.0, luck=0, special=None, two=False):
-    """All arrows for one turn. The style is scripted; fruit, swings and colours are luck."""
+    """All arrows for one turn. The style is scripted; fruit and rainbow colours are luck."""
     d = difficulty(level, boost)
     if two:                                        # one beat shared between two lanterns
         d.update(rate=d["rate"] * PAIR_SLOW, gap=max(0.45, d["gap"]), travel=d["travel"] * 1.3)
@@ -2625,7 +2619,7 @@ def style_arrows(level, song, first, last, style, d, beat, rnd, dice, turn, two=
             kind, guest = rnd.choice(pool), -1
         if kind == "green" and t + pause > last:
             kind = "white"
-        a = make_arrow(t, kind, side, d, beat, dice if kind in ("yellow", "rainbow") else rnd)
+        a = make_arrow(t, kind, side, d, beat, dice if kind == "rainbow" else rnd)
         a.lane = lane
         arrows.append(a)
         busy = t + a.hold + max(min_gap(level), d["gap"]) - 0.004 if a.hold else t + 0.4 if kind in RARE else t
@@ -2659,7 +2653,7 @@ def special_arrows(level, song, first, last, name, d, beat, rnd, dice, two=False
             kind = main if n % 4 != 3 else "white"
             if kind == "green" and t + beat * 2 > last:
                 kind = "white"
-            a = make_arrow(t, kind, side, d, beat, dice if kind in ("yellow", "rainbow") else rnd)
+            a = make_arrow(t, kind, side, d, beat, dice if kind == "rainbow" else rnd)
             arrows.append(a)
             busy = t + a.hold + (space if kind != "white" else gap)
         if two:                                    # a whole burst always goes to one lantern
@@ -4094,7 +4088,7 @@ class Game:
         self.backdrop(s, 1)
         text(s, "HOW TO PLAY", 240, 10, AMBER, 2, "c")
         text(s, "TURN THE SHIELD WITH ARROWS OR WASD. LAND IT ON THE BEAT!", 240, 30, CREAM, 1, "c")
-        info = (("white", "WHITE", "FACE IT."), ("yellow", "YELLOW", "SWINGS TOWARDS ITS HOOK. LONG: ONE SIDE. SHORT: A CORNER."),
+        info = (("white", "WHITE", "FACE IT."), ("yellow", "YELLOW", "ALWAYS SWINGS A QUARTER TURN CLOCKWISE. BLOCK THE NEXT SIDE."),
                 ("blue", "BLUE", "TURN YOUR BACK. SHIELD FACES AWAY."), ("curved", "CURVED", "SIDE OR CORNER? WATCH THE BEND. TWO KEYS MAKE A CORNER."))
         for i, (k, name, desc) in enumerate(info):
             x, y = 10 + (i % 2) * 232, 44 + (i // 2) * 100
@@ -4103,7 +4097,7 @@ class Game:
             t = (self.t + i * 0.5) % loop
             turn = int((self.t + i * 0.5) / loop)
             side = (LEFT, UP, RIGHT, DOWN)[turn % 4]
-            a = Arrow(1.9, k, (side + 1) % 8 if k == "curved" and turn % 2 == 0 else side, 1.8, swing=(2, -1, -2, 1)[turn % 4])
+            a = Arrow(1.9, k, (side + 1) % 8 if k == "curved" and turn % 2 == 0 else side, 1.8)
             cx, cy = x + 52, y + 47
             f = max(0, min(1, (t - 1.35) / 0.18))
             diff = (ang8(a.need) - ang8(a.need + 3) + math.pi) % (2 * math.pi) - math.pi
@@ -4114,7 +4108,7 @@ class Game:
             if 0.1 < t < 1.9:
                 px, py = a.pos(t, cx, cy, 0.62 + 0.38 * max(0, 1 - (1.9 - t) * 1.2))
                 px, py = max(x + 12, min(x + 94, px)), max(y + 10, min(y + 84, py))
-                draw_arrow(s, px, py, a.heading(t, cx, cy), k, 0.8, False, a.swing)
+                draw_arrow(s, px, py, a.heading(t, cx, cy), k, 0.8)
             text(s, name, x + 106, y + 14, A_COL[k][0])
             for j, ln in enumerate(wrap(desc, 19)):
                 text(s, ln, x + 106, y + 30 + j * 11)
@@ -4359,7 +4353,7 @@ class Game:
                 s.fill(mix(INK, dark, 1 - g * 0.22), (int(tx) - 1, int(ty) - 1, 3, 3))
             if a is p.live[0] or a.kind == "gold" or a.kind in FOOD:     # the next arrow to land glows
                 glow(s, x, y, 11, mix(INK, dark, 0.45))
-            draw_arrow(s, x, y, a.heading(now, cx), kind, 1.0, a.shifting(now), 2 if a.shifting(now) else a.swing)
+            draw_arrow(s, x, y, a.heading(now, cx), kind, 1.0, a.shifting(now))
 
     def combo_spot(self, i):
         """Beside the ring: centre x, top y and size of a player's combo counter."""
