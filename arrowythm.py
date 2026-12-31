@@ -1326,7 +1326,8 @@ def draw_food(dst, x, y, kind):
         dst.fill((222, 60, 66), (x + 1, y - 9, 2, 2))
 
 
-def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False):
+def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False, way=1):
+    """way: 1 if it is turning clockwise, -1 if not. Curved and spiral arrows have a picture for each."""
     light, dark = A_COL[kind]
     ca, sa = math.cos(ang), math.sin(ang)
     if kind in FOOD:                               # a fruit on a stick with feathers
@@ -1342,8 +1343,10 @@ def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False):
         return x + (u * ca - v * sa) * k, y + (u * sa + v * ca) * k
 
     rim = A_COL["black"][1] if kind == "black" else INK
-    bend = 2.6 if kind == "curved" else 0
+    bend = 3.4 * way if kind == "curved" else 0
     shaft = [p(-15, bend * 1.6), p(-8, 0), p(-3, -bend * 0.3)]
+    if kind == "spiral":      # its tail curls towards the side it circles to
+        shaft = [p(-3, 0)] + [p(-7 - math.sin(i * 0.6) * (7 - i * 0.5), way * (7 - math.cos(i * 0.6) * (7 - i * 0.5))) for i in range(10)]
     head = [p(1, 0), p(-7, -5), p(-5, 0), p(-7, 5)]
     poly(dst, rim, [p(3, 0), p(-9, -7), p(-7, 0), p(-9, 7)])
     ip = [(int(round(a)), int(round(b))) for a, b in shaft]
@@ -1358,15 +1361,12 @@ def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False):
         dst.fill(dark, (int(a[0]) - 1, int(a[1]) - 3, 3, 7))
         dst.fill(light, (int(a[0]) - 2, int(a[1]), 5, 1))
         dst.fill(light, (int(a[0]), int(a[1]) - 2, 1, 5))
-    if kind == "spiral":      # a ring round the shaft
-        a = p(-11, 0)
-        pygame.draw.circle(dst, light, (int(a[0]), int(a[1])), 5, 1)
     if shifting:              # rainbow sparks while the colour can still change
         for i, c in enumerate(("yellow", "blue", "curved", "green")):
             a = p(-13 - (i % 2) * 5, (i - 1.5) * 4)
             dst.fill(A_COL[c][0], (int(a[0]), int(a[1]), 2, 2))
     light = dark if kind == "black" else light
-    for s in (-1, 1):         # feathers
+    for s in (-1, 1) if kind != "spiral" else ():         # feathers
         a, b = p(-15, bend * 1.6), p(-18, s * 4 + bend * 1.6)
         pygame.draw.line(dst, light, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), 1)
     if kind == "yellow":      # a hook on the side it swings towards
@@ -2388,6 +2388,11 @@ class Arrow:
         self.ease = 1.0                    # above 1 it brakes near you, below 1 it lunges
 
     LOCK = 0.6                             # a rainbow arrow settles with this much of its flight left
+
+    @property
+    def way(self):
+        """1 if it turns clockwise as it flies, -1 if counter-clockwise."""
+        return -self.spin if self.kind == "curved" else self.spin
 
     def shifting(self, now):
         return self.kind == "rainbow" and (self.t - now) / self.travel > self.LOCK
@@ -4097,7 +4102,7 @@ class Game:
             t = (self.t + i * 0.5) % loop
             turn = int((self.t + i * 0.5) / loop)
             side = (LEFT, UP, RIGHT, DOWN)[turn % 4]
-            a = Arrow(1.9, k, (side + 1) % 8 if k == "curved" and turn % 2 == 0 else side, 1.8)
+            a = Arrow(1.9, k, (side + 1) % 8 if k == "curved" and turn % 2 == 0 else side, 1.8, 1 if turn % 4 < 2 else -1)
             cx, cy = x + 52, y + 47
             f = max(0, min(1, (t - 1.35) / 0.18))
             diff = (ang8(a.need) - ang8(a.need + 3) + math.pi) % (2 * math.pi) - math.pi
@@ -4108,7 +4113,7 @@ class Game:
             if 0.1 < t < 1.9:
                 px, py = a.pos(t, cx, cy, 0.62 + 0.38 * max(0, 1 - (1.9 - t) * 1.2))
                 px, py = max(x + 12, min(x + 94, px)), max(y + 10, min(y + 84, py))
-                draw_arrow(s, px, py, a.heading(t, cx, cy), k, 0.8)
+                draw_arrow(s, px, py, a.heading(t, cx, cy), k, 0.8, way=a.way)
             text(s, name, x + 106, y + 14, A_COL[k][0])
             for j, ln in enumerate(wrap(desc, 19)):
                 text(s, ln, x + 106, y + 30 + j * 11)
@@ -4353,7 +4358,7 @@ class Game:
                 s.fill(mix(INK, dark, 1 - g * 0.22), (int(tx) - 1, int(ty) - 1, 3, 3))
             if a is p.live[0] or a.kind == "gold" or a.kind in FOOD:     # the next arrow to land glows
                 glow(s, x, y, 11, mix(INK, dark, 0.45))
-            draw_arrow(s, x, y, a.heading(now, cx), kind, 1.0, a.shifting(now))
+            draw_arrow(s, x, y, a.heading(now, cx), kind, 1.0, a.shifting(now), a.way)
 
     def combo_spot(self, i):
         """Beside the ring: centre x, top y and size of a player's combo counter."""
