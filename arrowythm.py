@@ -153,8 +153,8 @@ CHEERS = {10: "NICE!", 25: "ON FIRE!", 50: "BLAZING!", 100: "UNSTOPPABLE!", 200:
 
 
 def combo_score(combo):
-    """Score multiplier: +4% for every block in a row, with no limit."""
-    return 1 + combo * 0.04
+    """Score multiplier: grows evenly with every block in a row, up to x3 at a 100 combo."""
+    return min(3, 1 + combo * 0.02)
 
 
 def combo_power(combo):
