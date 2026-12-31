@@ -3404,6 +3404,7 @@ class Game:
         self.turn_start = self.turn_end = self.wait = 0.0
         share = foe_share(self.level) * len(self.players)
         self.foes = [Foe(n, share) for n in foe_ids(1 if self.tutorial else self.level)]
+        self.lane, self.fallen = None, 0   # two foes: whose arrows are left once one is down, and how much HP that one had
         self.speaker = self.foes[0]
         self.said, self.lines, self.banner, self.goodbye = [], [], None, False
         self.beat = self.aim = self.aim_to = self.over_in = 0.0
@@ -3513,6 +3514,8 @@ class Game:
     # ------------------------------------------------------------- the turns
     def start_turn(self):
         """Fifteen seconds of arrows, picking the song up exactly where it paused."""
+        if self.two and not self.goodbye and sum(f.alive for f in self.foes) == 1:
+            self.last_one()
         self.phase, self.turn = "guard", self.turn + 1
         now = self.now() if self.snd.held is not None else 0
         if self.turn == 1 or now + TURN + 1 > self.end:            # the first turn, or the song has run out
@@ -3529,10 +3532,22 @@ class Game:
         boost = BOSSES[self.level][self.form - 2] if self.form > 1 else 0.0
         for i, p in enumerate(self.sides):    # the same arrows for both players, so a duet is fair
             p.act = None
-            arrows = build_turn(self.level, self.song, now, self.turn_end, self.turn - 1, boost, self.luck, self.special, self.two)
-            p.give([a for a in arrows if a.lane == i] if self.two else arrows)
+            arrows = build_turn(self.level, self.song, now, self.turn_end, self.turn - 1, boost, self.luck, self.special, self.two or self.lane is not None)
+            own = i if self.lane is None else self.lane
+            p.give([a for a in arrows if a.lane == own] if self.two or self.lane is not None else arrows)
         name = self.special if self.special != "FAREWELL" else None
         self.banner = ("SPECIAL: " + name, EMBER) if name else (style_for(self.level, self.turn - 1), CREAM) if not self.special else None
+
+    def last_one(self):
+        """One of two foes is down: back to a single lantern. The other foe keeps its own half of
+        the arrows, and the beats that belonged to the one who fell stay empty."""
+        self.lane = 0 if self.foes[0].alive else 1
+        self.fallen = self.foes[1 - self.lane].max
+        self.foes = [self.foes[self.lane]]
+        self.speaker = self.foes[0]
+        self.two = False
+        self.sides = [Side(CX, self.sides[0].me)]
+        self.players = self.sides[:1]
 
     def do_guard(self, dt, now):
         if now < self.turn_end or any(p.live or p.queue for p in self.sides):
@@ -3659,7 +3674,7 @@ class Game:
                 self.defeat()
             return
         ends = {1: (0.5,), 2: (0.6, 0.25)}.get(len(BOSSES.get(self.level, ())), ())
-        left = sum(f.hp for f in self.foes) / sum(f.max for f in self.foes)
+        left = sum(f.hp for f in self.foes) / (sum(f.max for f in self.foes) + self.fallen)
         form = 1 + sum(left <= e for e in ends)
         self.speaker = random.choice(alive)
         if form > self.form:

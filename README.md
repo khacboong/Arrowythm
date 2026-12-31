@@ -32,7 +32,7 @@ A map ends when the foe runs out of HP. Guard for 15 seconds, then the song paus
 - **Strike**: pick a foe, then stop the spark in the middle of the diagonal. Closer to the middle does more damage. No foe goes down in fewer than 4 hits.
 - **Bag**: eat fruit you caught. Apple 10 HP, butterscotch 18, ice cream 30, golden apple all of it. Only apples grow at first: butterscotch starts on map 11, ice cream on 21, golden apples on 31. Fruit arrows never hurt. They are rare, land on the beat, and turn up somewhere new every run. The bag is saved and works on every map.
 
-Nine maps (23, 26, 29, 33, 35, 38, 44, 47 and the boss on 40) have two foes. You guard two lanterns by yourself there: WASD for the left, arrow keys for the right, with a slower beat shared between them.
+Nine maps (23, 26, 29, 33, 35, 38, 44, 47 and the boss on 40) have two foes. You guard two lanterns by yourself there: WASD for the left, arrow keys for the right, with a slower beat shared between them. When one of them falls, you go back to a single lantern: only the other foe's arrows keep coming, and the beats that belonged to the fallen one stay empty.
 
 Blocks in a row build a combo, shown beside the ring once it passes 5. Your score multiplier grows with it, up to x3 at a 100 combo, and each block adds 0.5% strike damage (up to 50%). A miss breaks it.
 
