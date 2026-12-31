@@ -44,7 +44,16 @@ TURN_R = 58                # where yellow arrows swing round
 # ============================================================ DIFFICULTY ====
 # Every number is a formula of the level, so it keeps scaling up to level 100.
 MAX_LEVEL = 50             # levels shown in the menu
-MIN_GAP = 0.2              # no two arrows ever land closer than this (seconds)
+LATE_MAPS = 40             # from this map on, arrows may land closer together
+
+
+def min_gap(n):
+    """Closest two arrows may land in a normal turn (seconds). Special attacks may
+    go down to 0.1, but only while every arrow needs the same shield direction."""
+    return 0.2 if n >= LATE_MAPS else 0.3
+
+
+BURST_GAP = 0.1
 
 SONGS = {                  # words to look for in the file name, title
     "glamour": (("death", "glamo"), "DEATH BY GLAMOUR"),
@@ -82,14 +91,11 @@ def difficulty(n, boost=0.0):
     return {
         "travel": max(0.35, 2.4 * 0.88 ** (x - 1)),        # seconds in flight
         "rate": min(9.0, 0.9 + 0.36 * (x - 1)),            # arrows per second
-        "gap": max(MIN_GAP, 0.70 * 0.82 ** (x - 1)),       # usual closest pair
+        "gap": max(min_gap(n), 0.70 * 0.82 ** (x - 1)),       # usual closest pair
         "yellow": special if n >= MAIN["yellow"] else 0,
         "blue": special if n >= MAIN["blue"] else 0,
         "curved": special if n >= MAIN["curved"] else 0,
         "curve_side": min(0.5, 0.25 + 0.05 * (x - 2)),     # curved ones ending on a straight side
-        "rare_every": max(6.0, 10 - 0.15 * n),             # seconds between rare arrows
-        "green_every": max(3.2, 6.0 - 0.06 * n),           # seconds between green ones
-        "doubles": 0 if n < 14 else min(0.5, 0.04 * (n - 13)),  # quick pairs, 0.2s or a little more
         "damage": 8 if n == FINAL else 6 if n > 40 else 5 if n > 30 else min(4, 2 + int(x) // 5),
     }
 
@@ -122,6 +128,27 @@ def flame_of(xp):
 def flame_hp(lv):
     return BASE_HP + HP_PER_FLAME * (lv - 1)
 
+
+# ==================================================================== FIGHT ==
+TURN = 15                  # seconds of arrows before you may act
+MIN_HITS = 4               # no foe can go down in fewer strikes than this
+BAG_SIZE = 8
+# fruit: name, HP it heals (0 = all of it), how often it is picked
+FOOD = {"apple": ("APPLE", 10, 50), "scotch": ("BUTTERSCOTCH", 18, 28), "cone": ("ICE CREAM", 30, 17),
+        "golden": ("GOLDEN APPLE", 0, 5)}
+FOOD_CHANCE = 0.45         # of one fruit arrow in a normal turn
+
+
+def attack_power(lv):
+    """Damage of a perfect strike."""
+    return 10 + lv
+
+
+def foe_hp(n):
+    """Enough for this many perfect strikes at the level you would arrive with."""
+    hits = {10: 8, 20: 9, 30: 10, 40: 11, 50: 14}.get(n, 4 + n // 12)
+    return round(hits * attack_power(1 + (n - 1) * (RUN_FLAME - 1) / (MAX_LEVEL - 1)))
+
 # Arrows do not all fly at one speed: it depends on the attack they belong to.
 # name: first level it can appear in
 ATTACKS = {"steady": 1, "drift": 1, "rush": 2, "ramp": 3, "swarm": 4, "mixed": 6, "lunge": 8, "brake": 9}
@@ -138,7 +165,7 @@ NAMES = ["LEVEL", "LIGHT BREEZE", "SHIFTING AIR", "BACKDRAFT", "GOLDEN HOUR", "C
          "MIRROR WIND", "UNDER THE BIG TOP",
          "COLD TEA", "BY THE DOOR", "ASHES", "LULLABY", "NOBODY SMILE", "NO SUCH LOCK", "WOUND DOWN", "STILL LIT",
          "END OF THE STREET", "HER LAST ROUND"]
-# Boss level: how much harder each extra round is. One number = one more round.
+# Bosses change form as they lose HP, and each form is this much harder.
 BOSSES = {10: [2.5], 20: [1.5], 30: [1.0], 40: [1.0], 50: [0.7, 1.4]}
 
 # name, title, briefing, what they say, what they say when you win
@@ -161,7 +188,7 @@ FOES = [None,
      "ZZZ... OH, WE STARTED? SORRY. I WILL JUST... REST... MY... NOW!", "GOOD FIGHT... GOOD NIGHT..."),
     ("FIZZ", "THE BROKEN NEON SIGN", "USED TO SAY OPEN. NOW IT ONLY SAYS PEN. VERY TOUCHY ABOUT IT.",
      "BZZT! LOOK AT ME! NOT YOU, EVERYONE ELSE! THE BOSS IS WATCHING TONIGHT!", "BZZT. OKAY. YOU GLOW BETTER."),
-    ("LUMORA", "BOSS: THE SPOTLIGHT MOTH", "STAR OF THE NIGHT SKY, IN HER OWN OPINION. SPIRAL ARROWS CIRCLE YOU FIRST. THE SONG PLAYS TWICE.",
+    ("LUMORA", "BOSS: THE SPOTLIGHT MOTH", "STAR OF THE NIGHT SKY, IN HER OWN OPINION. SPIRAL ARROWS CIRCLE YOU FIRST. SHE HAS A LOT OF HP.",
      "DARLING! A LIVE FLAME, ON MY STAGE! DO YOU KNOW WHAT MOTHS DO TO FLAMES? WE ADORE THEM.", "TAKE THE BOW, DARLING. YOU EARNED IT."),
     ("POSTWING", "THE UNSENT LETTER", "NOBODY EVER POSTED IT, SO IT GREW WINGS. IT IS ADDRESSED TO YOU.",
      "FINALLY, THE RIGHT ADDRESS! SIGN HERE. AND HERE. AND HERE. AND HERE.", "DELIVERED! AT LAST!"),
@@ -181,7 +208,7 @@ FOES = [None,
      "SHH. FOR ONE SONG, LET IT BE DARK. NOTHING BAD HAPPENS IN THE DARK. MOSTLY.", "THERE YOU ARE. STILL SHINING."),
     ("TALLOW", "THE CANDLE QUEEN", "SHE WAS BRIGHT ONCE. SHE GUARDS THE LAST STAIR TO THE BELL TOWER.",
      "I BURNED AS YOU BURN. GO HOME, CHILD, WHILE THERE IS SOMETHING LEFT OF YOU.", "THEN BURN FOR BOTH OF US."),
-    ("TOLLA", "BOSS: THE BELL GIANT", "THE GREAT BELL OF THE TOWER, CRACKED AND ALONE. EVERY ARROW YOU KNOW. THE SONG PLAYS TWICE.",
+    ("TOLLA", "BOSS: THE BELL GIANT", "THE GREAT BELL OF THE TOWER, CRACKED AND ALONE. EVERY ARROW YOU KNOW, AND A LOT OF HP.",
      "FOR A HUNDRED YEARS I RANG, AND NOBODY RANG BACK. ONE LAST SONG, LITTLE LIGHT. LET THEM HEAR IT.", "SO THAT IS WHAT AN ANSWER SOUNDS LIKE."),
     ("BOB", "THE LOYAL BUOY", "TOLD TO STAY PUT THIRTY YEARS AGO. HE HAS NEVER ONCE CONSIDERED LEAVING.",
      "HALT! ROUGH SEAS AHEAD! I MAY NOT MOVE, BUT I CAN BE VERY DISCOURAGING!", "PASS, BRAVE LIGHT. I'LL BE HERE."),
@@ -201,7 +228,7 @@ FOES = [None,
      "WHAT IF IT IS BAD NEWS? WHAT IF IT IS FOR SOMEBODY ELSE? WHAT IF IT IS FOR ME?", "IT SAYS: STILL WAITING."),
     ("BRINE", "THE EMPTY DIVING SUIT", "WENT DOWN TO FIND THE CREW. CAME UP WITHOUT ANYONE INSIDE.",
      "THERE IS A SHIP OUT THERE THAT WILL NOT STOP SEARCHING. DO NOT LET HER SEE YOU GIVE UP.", "GO ON. SHE IS WAITING."),
-    ("HALCYON", "BOSS: THE GHOST SHIP", "SHE TURNED BACK INTO THE STORM TO SAVE THE TOWN. SHE HAS NEVER DOCKED. THE SONG PLAYS TWICE.",
+    ("HALCYON", "BOSS: THE GHOST SHIP", "SHE TURNED BACK INTO THE STORM TO SAVE THE TOWN. SHE HAS NEVER DOCKED, OR SUNK.",
      "I SEE A LIGHT ON THE SHORE. AFTER ALL THESE YEARS. PROVE YOU ARE REAL, AND I WILL BRING THEM HOME.", "LIGHT CONFIRMED. ALL HANDS... HOME."),
     ("SPROING", "THE JACK WITH NO BOX", "HE POPPED OUT ONE DAY AND NOBODY EVER PUSHED HIM BACK IN.",
      "SURPRISE! SURPRISE! SURPRISE! WHY DOES NOBODY EVER SAY IT BACK?", "SURPRISE... YOU WON."),
@@ -221,7 +248,7 @@ FOES = [None,
      "NOBODY MOVES ME NOW! NOT YOU! NOT THE MUSIC! ...OH NO, THE MUSIC.", "I DANCED BECAUSE I WANTED TO."),
     ("GLIMMER", "THE CRACKED MIRROR", "SHOWS YOU EXACTLY AS YOU ARE, BUT SLIGHTLY MORE DISAPPOINTED.",
      "LOOK. A LITTLE FLAME PRETENDING IT IS NOT AFRAID. WE LOOK JUST ALIKE.", "YOU LOOK... BRAVER THAN ME."),
-    ("MARQUEE", "BOSS: THE HUNGRY TENT", "THE FAIR LEFT TOWN. THE TENT DID NOT. IT HAS KEPT THE SHOW GOING ALONE. THE SONG PLAYS TWICE.",
+    ("MARQUEE", "BOSS: THE HUNGRY TENT", "THE FAIR LEFT TOWN. THE TENT DID NOT. IT HAS KEPT THE SHOW GOING ALONE. IT CAN TAKE A BEATING.",
      "STEP RIGHT IN! ONE NIGHT ONLY! EVERY NIGHT! THE CROWD IS GONE BUT THE SHOW! MUST! GO! ON!", "SHOW'S OVER. YOU CAN GO HOME NOW."),
     ("MUGGINS", "THE COLD TEA", "POURED FOR SOMEONE WHO SAID THEY WOULD ONLY BE A MINUTE.",
      "SHH. THEY ARE COMING BACK. I AM STILL A LITTLE BIT WARM. FEEL.", "TWO SUGARS. PLEASE REMEMBER."),
@@ -241,7 +268,7 @@ FOES = [None,
      "I WATCHED HER GO BY EVERY EVENING. THAT NIGHT SHE WAS RUNNING. SHE WAS RUNNING TO YOU.", "GO TO HER. HURRY."),
     ("POST", "THE LAST STREET LAMP", "THE LAMP BEFORE YOURS. THE LAST ONE SHE EVER LIT.",
      "SHE LIT ME, AND LOOKED UP AT YOUR ROOF, AND SMILED. THEN THE BRIDGE WENT. I SAW. I AM SORRY. I SAW.", "SHE IS STILL ON HER ROUNDS. GO."),
-    ("ELOWEN", "THE LAMPLIGHTER", "EVERY NIGHT SHE LIT THE WHOLE TOWN. YOU WERE THE LAST LAMP OF HER LAST ROUND. THE SONG PLAYS THREE TIMES.",
+    ("ELOWEN", "THE LAMPLIGHTER", "EVERY NIGHT SHE LIT THE WHOLE TOWN. YOU WERE THE LAST LAMP OF HER LAST ROUND. SHE WILL NOT STOP EASILY.",
      ("THERE YOU ARE. I COUNTED EVERY LAMP, EVERY NIGHT. I ALWAYS COUNTED YOU TWICE.",
       "WHEN THE WATER ROSE I GOT EVERYONE OUT. THEN I REMEMBERED THE LITTLE LIGHT ON THE TALL ROOF. I SAID I WOULD COME BACK FOR YOU.",
       "I TRIED, LITTLE ONE. I GOT AS FAR AS THE BRIDGE.",
@@ -319,6 +346,72 @@ ENDING = ["THE WIND STOPS.",
           "SOMEBODY HAS TO MAKE THE ROUNDS TONIGHT, LITTLE EMBER.",
           "THANK YOU FOR PLAYING STRONTYTHM."]
 
+# What foes say between turns. "soft" lines are for the sad ones after map 40.
+SAY = {
+    "tease": ["IS THAT YOUR SHIELD OR A DINNER PLATE?", "I HAVE SEEN CANDLES WITH BETTER REFLEXES.", "ARE YOU PLAYING WITH YOUR ELBOWS?",
+              "WAS THAT ON PURPOSE? BE HONEST.", "MY GRANDMOTHER BLOCKS FASTER. SHE IS A TEAPOT.", "OOH, SO CLOSE. NOT TO WINNING, THOUGH.",
+              "DO YOU NEED A TUTORIAL? THERE IS ONE. IN THE MENU.", "I AM NOT EVEN TRYING. I WANT YOU TO KNOW THAT.",
+              "BLINK TWICE IF YOU ARE LOST.", "SOMEWHERE, A MATCH IS EMBARRASSED FOR YOU.", "YOUR LEFT. NO, YOUR OTHER LEFT.",
+              "SHOULD I SLOW DOWN? I WON'T. JUST ASKING.", "I GIVE THAT TURN A FOUR. OUT OF A HUNDRED.", "KEEP GOING! IT IS FUNNIER THAT WAY.",
+              "THAT LOOKED PAINFUL. DO IT AGAIN.", "YOU CALL THAT RHYTHM? THE RAIN HAS BETTER RHYTHM.", "ARE YOUR KEYS STICKY? THAT MUST BE IT.",
+              "DON'T WORRY, NOBODY IS WATCHING. EXCEPT EVERYONE.", "I COULD DO THIS ALL NIGHT. CAN YOU? NO? AWW.",
+              "PRO TIP: TRY NOT GETTING HIT.", "I SAVED MY GOOD ARROWS FOR SOMEBODY BETTER.", "SKILL ISSUE? SOUNDS LIKE A SKILL ISSUE."],
+    "cheer": ["OKAY, THAT WAS ACTUALLY GOOD. FORGET I SAID IT.", "YOU ARE GETTING BETTER. I HATE IT.", "NOT BAD, LITTLE LIGHT. NOT BAD.",
+              "HEY, BREATHE. YOU ARE DOING FINE.", "FEEL THE BEAT, DON'T CHASE IT.", "I HAVE LOST TO WORSE. KEEP GOING.", "YOU MIGHT ACTUALLY DO THIS."],
+    "weak": ["WAS THAT A HIT OR A HUG?", "OH! A TICKLE. HOW SWEET.", "THE MIDDLE. THE MIDDLE! IT IS RIGHT THERE!", "I FELT A BREEZE. WAS THAT YOU?",
+             "SWING AND... WELL, YOU SWUNG."],
+    "strong": ["OW! OKAY! OW!", "HEY! THAT ONE COUNTED!", "LUCKY. THAT WAS LUCKY. SAY IT WAS LUCKY.", "WHO TAUGHT YOU THAT?!"],
+    "ate": ["SNACK BREAK? DURING MY TURN?!", "DID YOU BRING ENOUGH FOR EVERYONE?", "CHEW WITH YOUR MOUTH CLOSED.", "THAT WAS MY FRUIT. I THREW IT, BUT STILL."],
+    "losing": ["THIS IS PART OF MY PLAN. IT IS A LONG PLAN.", "I AM NOT TIRED. YOU ARE TIRED.", "WAIT, WAIT. BEST OF THREE?", "STOP HITTING ME, IT IS WORKING!"],
+    "you_low": ["YOU ARE FLICKERING. JUST SAYING.", "EAT SOMETHING, YOU LOOK TERRIBLE.", "ONE MORE LITTLE PUFF OUGHT TO DO IT.", "SHOULD I CALL SOMEBODY? NO? OKAY."],
+    "warn": ["GET READY FOR MY SPECIAL ATTACK!", "ENOUGH PLAYING. SPECIAL ATTACK!", "I HAVE BEEN SAVING THIS ONE JUST FOR YOU!",
+             "YOU ARE GOING TO HATE THIS NEXT BIT.", "DEEP BREATH. HERE COMES THE BIG ONE!", "SPECIAL ATTACK TIME! TRY TO LOOK SURPRISED."],
+    "duet": ["ONE OF YOU IS CARRYING. WE ALL KNOW WHICH.", "TWO OF YOU AND STILL THIS SLOW?", "ARE YOU TWO EVEN TALKING TO EACH OTHER?",
+             "THE OTHER ONE IS BETTER. YES, YOU HEARD ME.", "SHARE A SHIELD, WHY DON'T YOU."],
+    "soft": ["YOU ARE STILL HERE. NOBODY STAYS THIS LONG.", "IT IS WARMER WITH YOU IN THE ROOM.", "I DO NOT WANT TO WIN. I JUST DO NOT WANT IT TO END.",
+             "THEY USED TO LAUGH IN HERE. YOU WOULD HAVE LIKED THEM.", "SORRY. I AM OUT OF PRACTICE WITH COMPANY.", "KEEP YOUR SHIELD UP. PLEASE.",
+             "DID SOMEBODY SEND YOU? NO? THAT IS ALL RIGHT.", "YOU REMIND ME OF A BETTER EVENING."],
+    "weak_soft": ["YOU DO NOT HAVE TO BE GENTLE WITH ME.", "THAT BARELY LANDED. ARE YOU TIRED TOO?"],
+    "strong_soft": ["OH. YES. I REMEMBER BEING USEFUL.", "GOOD. THAT WAS GOOD. AGAIN."],
+    "ate_soft": ["THAT IS RIGHT. EAT. YOU LOOK THIN.", "THERE WAS ALWAYS FRUIT ON THE TABLE HERE."],
+    "losing_soft": ["IT IS ALL RIGHT. I THINK I AM READY.", "STAY A LITTLE LONGER? NO. NO, GO ON."],
+    "you_low_soft": ["DO NOT GO OUT. NOT IN HERE. NOT AGAIN.", "SHIELD UP, LITTLE LIGHT. PLEASE."],
+    "warn_soft": ["I CANNOT HOLD THIS NEXT ONE BACK. BE READY.", "SOMETHING BIG IS COMING. I AM SORRY.", "BRACE YOURSELF, LITTLE LIGHT."],
+}
+# Two lines that only this foe would say.
+JABS = [(),
+    ("I POINTED THAT WAY. YOU LOOKED THIS WAY.", "SQUEAK. THAT WAS MY LAUGH."), ("PLIP. THAT IS THE SOUND OF YOU LOSING.", "ONE GOOD SPLASH, THAT IS ALL I NEED."),
+    ("COUGH IF YOU ARE SCARED.", "I SAID DO NOT LOOK AT ME."), ("WHEEE! WHOSE TURN IS IT? I FORGOT!", "YOU BLOCK LIKE A WET SOCK!"),
+    ("LATE. LATE AGAIN. AND I SHOULD KNOW.", "TICK. TOCK. BONK."), ("CATCH ME IF YOU CAN! YOU CAN'T!", "UP HERE YOU LOOK EVEN SMALLER."),
+    ("FEAR ME! ...PLEASE?", "BATS EAT FLAMES. PROBABLY. I ASSUME."), ("ZZZ... HUH? DID I WIN?", "I COULD BEAT YOU ASLEEP. I AM ASLEEP."),
+    ("BZZT! YOUR LIGHT IS SO LAST YEAR.", "I AM FAMOUS. ON THIS STREET."), ("DARLING, THE CROWD CAME TO SEE ME.", "LEFT WING, RIGHT WING, YOU LOSE!"),
+    ("RETURN TO SENDER!", "DEAR FLAME: LOL. YOURS, ME."), ("RED! NO, YOU LOSE! NO, BLUE!", "I AM SEVEN TIMES PRETTIER THAN YOU."),
+    ("TURN BACK! ROCKS! LOTS OF ROCKS! ME!", "MY BEAM IS BIGGER THAN YOURS."), ("HE IS TERRIBLE - AT THIS - ISN'T HE?", "PUT US - ON THE BOIL - WE DARE YOU!"),
+    ("CLANK! THAT ONE HAD YOUR NAME ON IT!", "I HAVE A FEW SCREWS LOOSE. WATCH OUT."), ("BOW BEFORE MY MODERATE DRIZZLE!", "OFF WITH ITS WICK!"),
+    ("DIZZY YET? DIZZY YET? DIZZY YET?", "I NEVER LOSE! I JUST GO ROUND AGAIN!"), ("SHH. YOU ARE LOSING QUIETLY. HOW POLITE.", "I AM BETWEEN YOU AND EVERY GOOD THING."),
+    ("I HAVE DRIPPED ON BETTER FLAMES.", "STAND UP STRAIGHT WHEN YOU LOSE, CHILD."), ("YOU CANNOT OUT-RING A BELL.", "EVERY TOLL HAS A PRICE. PAY IT."),
+    ("STAY BACK! OR DON'T! I CAN'T CHASE YOU!", "I HAVE BOBBED THROUGH WORSE."), ("SINK OR SWIM. YOU ARE SINKING.", "I WEIGH MORE THAN YOUR WHOLE ROOF."),
+    ("PLOT HOLE: YOU THINK YOU CAN WIN.", "I WILL WRITE YOU OUT OF THIS CHAPTER."), ("OOPS! SORRY! DID THAT STING?", "I AM MOSTLY WATER AND I AM STILL WINNING."),
+    ("SNIP SNIP, THERE GOES YOUR COMBO!", "SIDEWAYS IS THE ONLY WAY TO WIN!"), ("YOU ARE LOST. TRUST ME, I KNOW LOST.", "WRONG WAY. WRONG WAY. WRONG WAY."),
+    ("I AM MADE OF PAPER AND YOU ARE LOSING!", "ALL ABOARD! NOT YOU!"), ("DO NOT OPEN ME. DO NOT EVEN ASK.", "BOTTLED UP? ME? NEVER."),
+    ("NOBODY IN HERE CAN HEAR YOU COMPLAIN.", "THE PRESSURE IS GETTING TO YOU."), ("SAILORS PRAYED FOR A LIGHT LIKE YOU. EARN IT.", "HOLD FAST! OR FALL OVERBOARD!"),
+    ("SURPRISE! YOU ARE STILL LOSING!", "BOING. SORRY. HABIT."), ("I ROLLED FOR YOUR CHANCES. OUCH.", "THE HOUSE ALWAYS WINS. I AM THE HOUSE."),
+    ("HA HA! OH NO. HA HA! OH NO.", "HALF OF ME FEELS BAD ABOUT THIS."), ("I HAVE YOU UP MY SLEEVE.", "READ THEM AND WEEP, CANDLE."),
+    ("NEIGH! THAT MEANS GIVE UP!", "FORTY YEARS OF CARDIO, LITTLE FLAME!"), ("BOOM! OH, YOU FLINCHED!", "I AM ONE BIG RED BUTTON AND YOU PUSHED IT."),
+    ("LET GO OF YOUR EGO. IT HELPS.", "POP ME. I DARE YOU. PLEASE DON'T."), ("LOOK, NO HANDS! WELL, TWO HANDS.", "WHO IS PULLING YOUR STRINGS? THEY ARE BAD AT IT."),
+    ("I SHOWED YOU YOUR FACE JUST THEN. OOF.", "SEVEN YEARS OF BAD LUCK. STARTING NOW."), ("NO REFUNDS! NO EXITS! NO MERCY!", "THE CLOWNS WERE BETTER THAN YOU. AND THEY LEFT."),
+    ("IT IS STILL WARM. FEEL. PLEASE.", "THEY SAID ONE MINUTE."), ("DO YOU HEAR FOOTSTEPS? NO. NEVER MIND.", "ONE SHOE CANNOT CHASE ANYONE."),
+    ("CAREFUL. YOU ARE MAKING ME REMEMBER WINTER.", "SOMEBODY SMALL USED TO SIT RIGHT THERE."), ("SHH, SHH. NOT SO LOUD.", "I STILL ROCK AT NIGHT. JUST IN CASE."),
+    ("HOLD STILL. I WANT TO REMEMBER THIS ONE.", "I USED TO KNOW ALL THEIR EYES."), ("CLICK. IS ANYBODY THERE? CLICK.", "I WOULD HAVE OPENED FOR YOU."),
+    ("SHE ALWAYS CAME IN ON THE THIRD NOTE.", "WIND ME UP AGAIN WHEN THIS IS OVER?"), ("I LEFT MY LIGHT ON FOR HER.", "SHE WAVED AT ME. EVERY SINGLE NIGHT."),
+    ("I SHOULD HAVE CALLED OUT. I AM ONLY A LAMP.", "SHE HUMMED WHEN SHE CLIMBED MY LADDER."),
+    ("YOU WERE SO SMALL WHEN I LIT YOU.", "ONE HUNDRED AND TWELVE LAMPS. I NEVER MISSED ONE.", "MY HANDS ARE SO COLD. WERE THEY ALWAYS THIS COLD?",
+     "I CAN SEE THE BRIDGE FROM HERE. I DO NOT LIKE TO LOOK.", "DO YOU REMEMBER THE SONG? I CANNOT FIND THE END OF IT.", "PLEASE STOP BEING SO BRAVE. IT HURTS.",
+     "I SAID GOODNIGHT TO EVERY LAMP BUT YOU.", "WHY DOES THE WIND SOUND LIKE ME?", "IF I LET GO, WHO WILL COME FOR YOU?", "YOU KEPT YOUR FLAME SO TIDY. LOOK AT YOU.",
+     "I WAS NEARLY THERE. I WAS SO NEARLY THERE.", "IT WAS NEVER ANYBODY'S FAULT. WAS IT?", "TELL ME THE OTHERS GOT OUT. TELL ME AGAIN.", "I AM NOT ANGRY. I AM JUST SO TIRED OF MISSING YOU."),
+]
+
+
 MODES = ["normal", "mirror", "duet"]
 MODE_INFO = {"normal": "ONE LANTERN, ONE SHIELD.", "mirror": "LEFT AND RIGHT KEYS ARE SWAPPED!",
              "duet": "2 PLAYERS! WASD IS LEFT, ARROW KEYS ARE RIGHT."}
@@ -334,6 +427,7 @@ LESSONS = [
     ("GOLD", "RARE AND FAST. BLOCK IT TO HEAL. MISSING IT DOES NOT HURT.", ("gold",), 3, 3),
     ("BLACK", "RARE. IT STOPS, WAITS, THEN RUSHES IN. FACE ITS SIDE.", ("black",), 3, 4),
     ("SPIRAL", "RARE. IT CIRCLES YOU, THEN STRIKES. WATCH WHERE IT LEAVES THE CIRCLE.", ("spiral",), 3, 4),
+    ("FRUIT", "BLOCK FRUIT TO PUT IT IN YOUR BAG. IT NEVER HURTS. EAT IT BETWEEN TURNS TO HEAL.", ("apple", "scotch", "cone"), 3, 2),
     ("RAINBOW", "RARE. IT KEEPS CHANGING. FOLLOW THE RULE OF ITS LAST COLOUR.", ("rainbow",), 4, 4),
 ]
 OOPS = {"white": "OOPS! FACE THE SIDE IT COMES FROM.", "yellow": "OOPS! THE HOOK SHOWS WHERE IT SWINGS.",
@@ -358,7 +452,9 @@ A_COL = {"white": ((244, 244, 252), (150, 156, 190)), "yellow": ((255, 220, 72),
          "blue": ((88, 164, 255), (40, 74, 190)), "curved": ((240, 126, 226), (138, 52, 156)),
          "green": ((128, 236, 120), (34, 124, 74)), "gold": ((255, 246, 190), (240, 150, 40)),
          "black": ((30, 26, 48), (176, 164, 222)), "spiral": ((255, 146, 92), (176, 58, 66)),
-         "rainbow": ((255, 255, 255), (150, 156, 190))}
+         "rainbow": ((255, 255, 255), (150, 156, 190)),
+         "apple": ((236, 84, 84), (120, 150, 80)), "scotch": ((240, 170, 70), (170, 96, 40)),
+         "cone": ((255, 190, 214), (196, 140, 84)), "golden": ((255, 226, 96), (214, 150, 40))}
 P_COL = [AMBER, (120, 200, 255)]           # duet player colours
 SKIES = [((26, 22, 58), (92, 58, 112), (226, 126, 96)), ((12, 26, 56), (28, 80, 108), (112, 180, 150)),
          ((22, 14, 48), (92, 32, 100), (240, 96, 130)), ((14, 14, 34), (62, 32, 66), (206, 74, 58)),
@@ -593,9 +689,44 @@ def draw_shield(dst, x, y, ang, flash=0.0, back=False, r=R_SHIELD - 3):
         dst.fill(INK, (int(round(px)), int(round(py)), 1, 1))
 
 
+def draw_food(dst, x, y, kind):
+    x, y = int(round(x)), int(round(y))
+    if kind in ("apple", "golden"):
+        c, hi = ((222, 60, 66), (255, 160, 150)) if kind == "apple" else ((250, 200, 60), (255, 250, 200))
+        pygame.draw.circle(dst, INK, (x, y + 1), 7)
+        pygame.draw.circle(dst, c, (x - 2, y + 1), 4)
+        pygame.draw.circle(dst, c, (x + 2, y + 1), 4)
+        dst.fill(c, (x - 3, y, 6, 5))
+        dst.fill(hi, (x - 4, y - 1, 2, 2))
+        dst.fill((110, 70, 50), (x, y - 6, 1, 4))
+        dst.fill((110, 200, 110), (x + 1, y - 6, 3, 2))
+    elif kind == "scotch":
+        pygame.draw.circle(dst, INK, (x, y), 6)
+        for q in (-1, 1):
+            poly(dst, INK, [(x + q * 3, y), (x + q * 11, y - 5), (x + q * 11, y + 5)])
+            poly(dst, (255, 226, 150), [(x + q * 4, y), (x + q * 9, y - 3), (x + q * 9, y + 3)])
+        pygame.draw.circle(dst, (232, 146, 50), (x, y), 5)
+        dst.fill((255, 226, 150), (x - 2, y - 3, 2, 2))
+    else:
+        poly(dst, INK, [(x - 6, y - 1), (x + 6, y - 1), (x, y + 11)])
+        poly(dst, (214, 156, 92), [(x - 4, y), (x + 4, y), (x, y + 8)])
+        pygame.draw.circle(dst, INK, (x, y - 3), 6)
+        pygame.draw.circle(dst, (255, 190, 214), (x, y - 3), 5)
+        dst.fill((255, 240, 246), (x - 2, y - 6, 2, 2))
+        dst.fill((222, 60, 66), (x + 1, y - 9, 2, 2))
+
+
 def draw_arrow(dst, x, y, ang, kind, k=1.0, shifting=False, swing=2):
     light, dark = A_COL[kind]
     ca, sa = math.cos(ang), math.sin(ang)
+    if kind in FOOD:                               # a fruit on a stick with feathers
+        for w, c in ((5, INK), (2, dark)):
+            pygame.draw.lines(dst, c, False, [(int(x - ca * 20 * k), int(y - sa * 20 * k)), (int(x), int(y))], w)
+        for q in (-1, 1):
+            a, b = (x - ca * 17, y - sa * 17), (x - ca * 21 - sa * q * 4, y - sa * 21 + ca * q * 4)
+            pygame.draw.line(dst, light, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), 1)
+        draw_food(dst, x - ca * 4, y - sa * 4, kind)
+        return
 
     def p(u, v):
         return x + (u * ca - v * sa) * k, y + (u * sa + v * ca) * k
@@ -1672,6 +1803,8 @@ def make_arrow(t, kind, side, d, beat, rnd):
         return Arrow(t, kind, (side + turn) % 8, tr, rnd.choice([1, -1]))
     if kind == "green":
         return Arrow(t, kind, side, tr, hold=pause)
+    if kind in FOOD:
+        return Arrow(t, kind, side, max(1.2, tr))
     if kind == "gold":
         return Arrow(t, kind, side, max(0.5, tr * 0.62))
     if kind == "black":
@@ -1690,21 +1823,18 @@ def make_arrow(t, kind, side, d, beat, rnd):
 
 
 class Attacks:
-    """Groups a chart into short attacks and gives each arrow its speed."""
+    """Gives the arrows of one turn their speeds."""
 
     def __init__(self, level, base, rnd):
-        pool = [k for k, n in ATTACKS.items() if level >= n]
-        taste = random.Random(level * 7 + 1)      # each foe has favourite attacks
-        self.pool = pool + taste.sample(pool, min(2, len(pool))) * 2
+        self.name = rnd.choice([k for k, n in ATTACKS.items() if level >= n])
         self.wild = min(1.0, 0.45 + level * 0.045)
-        self.base, self.rnd, self.left, self.name = base, rnd, 0, "steady"
+        self.base, self.rnd, self.left = base, rnd, 0
 
     def apply(self, a):
-        if self.left <= 0:
-            self.name = self.rnd.choice(self.pool)
+        if self.left <= 0:                         # speeds run in groups of four to eight
             self.size = self.left = self.rnd.randrange(4, 9)
             self.t0 = a.t
-        done = 1 - self.left / self.size           # 0 at the first arrow of the attack
+        done = 1 - self.left / self.size
         self.left -= 1
         k = {"drift": 1.45, "rush": 0.66, "ramp": lerp(1.45, 0.65, done), "lunge": 1.25, "brake": 0.95,
              "mixed": self.rnd.choice((0.68, 0.85, 1.15, 1.5))}.get(self.name, 1.0)
@@ -1713,115 +1843,191 @@ class Attacks:
             tr = self.base * 0.9 + (a.t - self.t0)
         if a.kind in ("white", "blue"):
             a.ease = {"lunge": 0.72, "brake": 1.45}.get(self.name, 1.0)
-        low = FASTEST if a.kind == "white" else max(1.0 if a.kind == "yellow" else 0.6, self.base * 0.8)
-        a.travel = max(low, min(tr, 3.2, a.t + 1.0))
+        a.travel = max(shortest(a, self.base), min(tr, 3.2))
 
 
-def build_chart(level, song, boost=0.0, farewell=False, luck=0):
-    """Pick the song's strongest notes, more of them as the level rises.
+def shortest(a, base=0.0):
+    """The least time an arrow may spend in flight and still be fair."""
+    if a.kind == "white":
+        return FASTEST
+    if a.kind == "gold":
+        return 0.5
+    if a.kind in RARE:                             # these need their whole dance
+        return a.travel
+    return max(1.0 if a.kind in ("yellow", *FOOD) else 0.6, base * 0.8)
 
-    boost makes a boss's later rounds harder. farewell ends with slow gold arrows only.
-    luck changes every run: rainbow arrows can never be learned by heart."""
-    d = difficulty(level, boost)
-    rnd = random.Random(level * 101 + int(boost * 10))
-    slot = 30.0 / song["bpm"]                     # one eighth note
-    st = song["strength"]
-    end = min(song["length"], BUILT_IN_LENGTH if song["length"] > 999 else 9999) - 4.5
-    last, end = end, end - (15 if farewell else 0)
-    first = max(2.4, d["travel"] + 0.2)
-    slots = [(i, song["offset"] + i * slot, st[i]) for i in range(len(st))]
-    slots = [q for q in slots if first <= q[1] <= end]
-    mean = sum(q[2] for q in slots) / max(1, len(slots))
-    chosen = []
-    win = 16                                      # two bars at a time
-    gap = d["gap"] - 0.004
-    for w in range(0, len(slots), win):
-        part = slots[w:w + win]
+
+# One turn is one style: the kinds and the steps between sides both repeat in order.
+# name: first map, kinds, steps (eighths of a turn from one arrow's side to the next)
+STYLES = {
+    "MARCH": (1, "w", (2,)), "BACKSPIN": (1, "w", (-2,)), "CROSSFIRE": (1, "w", (4, 2)), "DOUBLE KNOCK": (1, "w", (0, 2)),
+    "HOOKS": (2, "y", (2,)), "BAIT": (2, "wwwy", (2, 2, 2, 4)),
+    "COLD SHOULDER": (3, "b", (2,)), "TURNCOAT": (3, "wb", (0, 2)),
+    "CORKSCREW": (5, "c", (2,)), "CURVEBALL": (5, "wwc", (4, 2, 2)),
+    "SHORT LEASH": (6, "gwww", (2, 2, -2, 4)), "LONG ROPE": (6, "g", (2,)),
+    "BLUE HOOKS": (7, "by", (4, 2)), "THREE WINDS": (8, "wyb", (2, 2, 4)),
+    "PINCH": (9, "yc", (4, -2)), "WHITE LIES": (11, "wwbb", (4, 4, 4, 2)),
+    "ROPE AND HOOK": (13, "gyy", (4, 2, 2)), "BAD WEATHER": (15, "wybc", (2, 4, -2, 2)),
+    "BLIND CORNER": (18, "bc", (2, 2)), "EVERY WIND": (22, "wgybcw", (2, -2, 4, 2, 2, 4)),
+}
+LETTERS = {"w": "white", "y": "yellow", "b": "blue", "c": "curved", "g": "green"}
+
+# Special attacks: first map, main kind, seconds between them
+SPECIALS = {
+    "VOLLEY": (1, "white", 0), "FRUIT STORM": (1, "food", 0.6), "SWING TIME": (2, "yellow", 0.5),
+    "ABOUT FACE": (3, "blue", 0.45), "GOLD RUSH": (4, "gold", 0.5), "TUG OF WAR": (6, "green", 0.5),
+    "FALSE CALM": (8, "black", 0.6), "WHIRLPOOL": (10, "spiral", 0.6), "PRISM": (12, "rainbow", 0.7),
+}
+
+
+def style_for(level, turn):
+    """Each foe has a set routine of styles. A map's new arrow always opens the fight."""
+    open_now = [k for k, v in STYLES.items() if level >= v[0]]
+    new = [k for k in open_now if STYLES[k][0] == level and level > 1]
+    taste = random.Random(level * 7 + 3)
+    rest = [k for k in open_now if k not in new]
+    routine = new + taste.sample(rest, min(len(rest), 7 - len(new)))
+    if not new:
+        taste.shuffle(routine)
+    return routine[turn % len(routine)]
+
+
+def note_times(song, start, end, d):
+    """The song's strongest notes in a stretch of time, never closer than the gap."""
+    slot = 30.0 / song["bpm"]
+    st, off = song["strength"], song["offset"]
+    lo, hi = max(0, math.ceil((start - off) / slot)), min(len(st) - 1, int((end - off) / slot))
+    notes = [(i, off + i * slot, st[i]) for i in range(lo, hi + 1)]
+    mean = sum(st) / max(1, len(st))
+    out, win = [], max(4, round(16 * 0.2 / slot))
+    for w in range(0, len(notes), win):
+        part = notes[w:w + win]
         energy = sum(q[2] for q in part) / len(part) / max(0.1, mean)
-        quota = max(1, round(d["rate"] * len(part) * slot * min(1.25, max(0.6, energy))))
-        # downbeats get a bonus so easy levels sit on the pulse
-        order = sorted(part, key=lambda q: -(q[2] * (1.5 if q[0] % 4 == 0 else 1.25 if q[0] % 2 == 0 else 0.8)))
+        quota = max(1, round(d["rate"] * len(part) * slot * min(1.25, max(0.7, energy))))
         got = []
-        for q in order:
+        for q in sorted(part, key=lambda q: -(q[2] * (1.5 if q[0] % 4 == 0 else 1.25 if q[0] % 2 == 0 else 0.8))):
             if len(got) >= quota:
                 break
-            if all(abs(q[1] - g[1]) >= gap for g in got) and (not chosen or q[1] - chosen[-1][1] >= gap):
-                got.append(q)
-        chosen += sorted(got)
-    # Now and then one note becomes a rare arrow, with calm space cleared around it.
-    times, rare = [q[1] for q in chosen], {}
-    pool = [k for k, n in RARE.items() if level >= n]
-    newest = [k for k in pool if RARE[k] == level and not boost]
-    clear = max(0.4, d["gap"] * 0.98)
-    at = first + 7
-    while pool:
-        t = next((q for q in times if q >= at), None)
-        if t is None:
-            break
-        kind = newest.pop() if newest else rnd.choice(pool)   # show a new arrow early on
-        rare[t] = kind
-        times = [q for q in times if q == t or q in rare or q <= t - clear or q >= t + clear]
-        at = t + d["rare_every"] * rnd.uniform(0.8, 1.3)
-    # Green arrows are common, but their tail needs the notes under it cleared away.
-    holds, at = {}, first + 2
-    while level >= MAIN["green"]:
-        t = next((q for q in times if q >= at and q not in rare), None)
-        if t is None:
-            break
-        beats = rnd.choice([1, 2, 2]) if slot * 2 >= 0.39 else rnd.choice([2, 2, 4])
-        tail = min(1.4, slot * 2 * beats)
-        near = max(MIN_GAP + 0.1, d["gap"] * 0.98)
-        if any(t - near < q < t + tail + near for q in list(rare) + [h for h in holds]):
-            at = t + 0.05                         # no room here: try the next note
-            continue
-        holds[t] = tail
-        times = [q for q in times if q == t or q <= t - near or q >= t + tail + near]
-        at = t + tail + d["green_every"] * rnd.uniform(0.5, 1.3)
-    room = max(0.196, gap)                         # specials need space either side
-    # the shortest musical step that respects MIN_GAP
-    quick = min(q for q in (slot * f for f in (0.5, 2 / 3, 1, 4 / 3, 2)) if q >= MIN_GAP)
-    dice = random.Random(luck)
-    attacks = Attacks(level, d["travel"], rnd)
-    arrows, prev, move, left = [], UP, 2, 0
-    for i, t in enumerate(times):
-        before = t - times[i - 1] if i else 9
-        after = times[i + 1] - t if i + 1 < len(times) else 9
-        kind = "green" if t in holds else rare.get(t, "white")
-        if kind == "white" and before >= room and after >= room:
-            x = rnd.random() * (1 if min(before, after) >= 0.24 else 2.5)     # fewer in fast runs
-            for k in ("yellow", "blue", "curved"):
-                if x < d[k]:
-                    kind = k
-                    break
-                x -= d[k]
-        if left <= 0:                             # short patterns: spin, flip, repeat, zigzag
-            move = rnd.choice([2, -2, 4, 0, 2, -2]) if level > 1 else rnd.choice([2, -2, 2, 4])
-            left = rnd.randrange(2, 5) if move else rnd.randrange(1, 3)
-        left -= 1
-        prev = side = (prev + move) % 8
-        if kind == "rainbow":
-            arrows.append(make_arrow(t, kind, dice.choice((RIGHT, DOWN, LEFT, UP)), d, slot * 2, dice))
-        else:                                     # yellow swings are rolled fresh every run too
-            arrows.append(make_arrow(t, kind, side, d, slot * 2, dice if kind == "yellow" else rnd))
-        if kind == "green":
-            arrows[-1].hold = holds[t]
-        if kind not in RARE:
-            attacks.apply(arrows[-1])
-        # rapid pairs: a fraction of a beat later, but never under MIN_GAP
-        if kind == "white" and after >= quick + max(0.2, room) and rnd.random() < d["doubles"]:
-            prev = (side + rnd.choice([2, -2])) % 8
-            arrows.append(Arrow(t + quick, "white", prev, d["travel"]))
-            arrows[-1].travel = arrows[-2].travel
-    if farewell:                                  # she stops fighting, and gives you her light
-        step = slot * 2
-        while step < 1.1:
-            step *= 2
-        t = song["offset"] + math.ceil((end + 2.4 - song["offset"]) / step) * step
-        side = UP
+            if all(abs(q[1] - g) >= d["gap"] - 0.004 for g in got + out[-1:]):
+                got.append(q[1])
+        out += sorted(got)
+    return out
+
+
+def build_turn(level, song, start, end, turn, boost=0.0, luck=0, special=None):
+    """All arrows for one turn. The style is scripted; fruit, swings and colours are luck."""
+    d = difficulty(level, boost)
+    rnd = random.Random(level * 1000 + turn)
+    dice = random.Random(luck * 97 + turn)
+    beat = 60 / song.get("pulse", song["bpm"])
+    first, last = start + 1.15, end - 0.15
+    if special == "FAREWELL":                      # she stops fighting, and gives you her light
+        arrows, t, side = [], start + 2.4, UP
         while t <= last:
+            t = song["offset"] + math.ceil((t - song["offset"]) / beat - 0.001) * beat
             arrows.append(Arrow(t, "gold", side, 2.2))
-            side, t = (side + 2) % 8, t + step
+            side, t = (side + 2) % 8, t + max(1.1, beat)
+        return arrows
+    speeds = Attacks(level, d["travel"], rnd)
+    if special:
+        arrows = special_arrows(level, song, first, last, special, d, beat, rnd, dice)
+    else:
+        arrows = style_arrows(level, song, first, last, style_for(level, turn), d, beat, rnd, dice, turn)
+        for a in arrows:
+            if a.kind not in RARE:
+                speeds.apply(a)
+        add_fruit(arrows, level, song, first, last, beat, dice)
+    out = []
+    for a in arrows:                               # nothing may be fired before the turn starts
+        room = a.t - start - 0.05
+        if room < shortest(a):
+            a = Arrow(a.t, "white", a.dir, d["travel"])
+        a.travel = min(max(a.travel, shortest(a)), room)
+        out.append(a)
+    return out
+
+
+def style_arrows(level, song, first, last, style, d, beat, rnd, dice, turn):
+    _, kinds, steps = STYLES[style]
+    times = note_times(song, first, last, d)
+    pause = beat * 2 if beat < 0.5 else beat
+    arrows, side, i, busy = [], rnd.choice((RIGHT, DOWN, LEFT, UP)), 0, -9
+    pool = [k for k, n in RARE.items() if level >= n]
+    guest = len(times) // 2 if pool and turn % 2 else -1     # every other turn, one rare guest
+    for j, t in enumerate(times):
+        if t < busy:
+            continue
+        side = (side + steps[i % len(steps)]) % 8
+        kind = LETTERS[kinds[i % len(kinds)]]
+        i += 1
+        if j >= guest >= 0:
+            kind, guest = rnd.choice(pool), -1
+        if kind == "green" and t + pause > last:
+            kind = "white"
+        a = make_arrow(t, kind, side, d, beat, dice if kind in ("yellow", "rainbow") else rnd)
+        arrows.append(a)
+        busy = t + a.hold + max(min_gap(level), d["gap"]) - 0.004 if a.hold else t + 0.4 if kind in RARE else t
     return arrows
+
+
+def special_arrows(level, song, first, last, name, d, beat, rnd, dice):
+    _, main, space = SPECIALS[name]
+    off, gap = song["offset"], min_gap(level)
+    tick = min(beat / k for k in (1, 2, 3, 4, 6, 8) if beat / k >= BURST_GAP)
+    arrows, side, busy, n = [], UP, first, 0
+
+    def snap(t, step):
+        return off + math.ceil((t - off) / step - 0.001) * step
+
+    space = max(gap, space * (1.35 - min(level, 50) * 0.007))
+    while True:
+        t = snap(busy, beat / 2)
+        if t > last:
+            return arrows
+        side = (side + rnd.choice((2, -2, 4))) % 8
+        volley = name == "VOLLEY" or (n % 5 == 4 and main != "food")
+        if volley:                                 # a machine-gun burst, all from one side
+            size = rnd.randrange(3, 5 + min(4, level // 10))
+            kind = "blue" if level >= 3 and rnd.random() < 0.25 else "white"
+            for k in range(size):
+                if t + k * tick <= last:
+                    arrows.append(Arrow(t + k * tick, kind, side, max(0.8, d["travel"])))
+            busy = arrows[-1].t + max(gap, 0.4)
+        else:
+            kind = main if n % 4 != 3 or main == "food" else "white"
+            if main == "food":
+                kind = pick_food(dice) if n % 2 == 0 else "white"
+            if kind == "green" and t + beat * 2 > last:
+                kind = "white"
+            if kind in FOOD:
+                a = Arrow(t, kind, dice.choice((RIGHT, DOWN, LEFT, UP)), max(1.2, d["travel"]))
+            else:
+                a = make_arrow(t, kind, side, d, beat, dice if kind in ("yellow", "rainbow") else rnd)
+            arrows.append(a)
+            busy = t + a.hold + (space if kind != "white" else gap)
+        n += 1
+
+
+def pick_food(dice):
+    return dice.choices(list(FOOD), [v[2] for v in FOOD.values()])[0]
+
+
+def add_fruit(arrows, level, song, first, last, beat, dice):
+    """Drop one fruit at a random moment and side, wherever there is room."""
+    if dice.random() > FOOD_CHANCE:
+        return
+    gap, off = min_gap(level), song["offset"]
+    grid = [off + k * beat / 2 for k in range(math.ceil((first + 0.2 - off) * 2 / beat), int((last - off) * 2 / beat) + 1)]
+    free = [t for t in grid if all(t <= a.t - gap or t >= a.t + a.hold + gap for a in arrows)]
+    if free:
+        arrows.append(Arrow(dice.choice(free), pick_food(dice), dice.choice((RIGHT, DOWN, LEFT, UP)), 1.6))
+    else:                                          # no gap anywhere: a white one turns into fruit
+        whites = [a for a in arrows if a.kind == "white" and a.t > first + 0.2]
+        if whites:
+            old = dice.choice(whites)
+            arrows[arrows.index(old)] = Arrow(old.t, pick_food(dice), old.start, 1.6)
+    arrows.sort(key=lambda a: a.t)
+
 
 # ================================================================== SOUND ===
 def find_beat(raw, rate=44100):
@@ -2044,12 +2250,21 @@ class Shield:
 class Side:
     """One lantern: a solo player, or half of a duet."""
 
-    def __init__(self, cx, hp, arrows):
+    def __init__(self, cx, hp):
         self.cx, self.hp, self.hp_show, self.shield = cx, hp, hp, Shield()
-        self.queue = sorted(arrows, key=lambda a: a.t - a.travel)      # in the order they are fired
-        self.total, self.live, self.dead = len(arrows), [], False
+        self.queue, self.total, self.live, self.dead = [], 0, [], False
+        self.bag, self.act = {k: 0 for k in FOOD}, None                # act: what they do between turns
+        self.bag["apple"] = 1
         self.score = self.combo = self.maxcombo = self.perfect = self.good = self.miss = 0
         self.hurt = self.flash = 0.0
+
+    def items(self):
+        return sum(self.bag.values())
+
+    def give(self, arrows):
+        self.queue = sorted(arrows, key=lambda a: a.t - a.travel)      # in the order they are fired
+        self.live = []
+        self.total += sum(a.kind not in FOOD and a.kind != "gold" for a in arrows)
 
     def accuracy(self):
         n = self.perfect + self.good + self.miss
@@ -2296,7 +2511,7 @@ class Game:
 
     def key_help(self, k):
         if KEYS.get(k) in (LEFT, RIGHT):
-            self.sel = 1 - self.sel
+            self.sel = (self.sel + (1 if KEYS[k] == RIGHT else -1)) % 3
             self.snd.play("move")
         elif k in OK or k in BACK:
             self.snd.play("back")
@@ -2392,7 +2607,6 @@ class Game:
             pygame.mixer.music.load(os.path.join(ASSETS, "menu.ogg"))
         self.d = dict(difficulty(1), damage=0, travel=2.3, curve_side=0.5)
         self.end = 1e9
-        self.round = self.rounds = 1
         self.reset_run()
         self.lesson, self.count, self.shown, self.tip, self.rest = 0, 0, 0, "", 0.0
         self.next_t = 0.0
@@ -2458,9 +2672,8 @@ class Game:
         self.d = difficulty(self.level)
         loop = self.song["length"] > 999
         self.end = (BUILT_IN_LENGTH if loop else self.song["length"]) - 1
-        self.round, self.rounds = 1, 1 + len(BOSSES.get(self.level, ()))
         self.reset_run()
-        self.snd.start(1.2, loop)
+        self.start_turn()
 
     def reset_run(self):
         hp = BASE_HP if self.tutorial else self.opts["hp"]
@@ -2472,18 +2685,33 @@ class Game:
         spots = (120, 360) if self.mode == "duet" else (CX,)
         self.luck = random.randrange(1 << 30)
         # the same chart for both players, so a duet is fair
-        self.sides = [Side(x, self.maxhp, [] if self.tutorial else build_chart(self.level, self.song, luck=self.luck)) for x in spots]
+        self.sides = [Side(x, self.maxhp) for x in spots]
+        self.phase, self.turn, self.form, self.special = "guard", 0, 1, None
+        self.turn_start = self.turn_end = self.wait = self.foe_hurt = 0.0
+        self.foe_max = foe_hp(self.level) * len(spots)
+        self.foe_hp = self.foe_show = self.foe_max
+        self.said, self.lines, self.banner, self.goodbye = [], [], None, False
         self.beat = self.aim = self.aim_to = self.over_in = 0.0
-        self.ending = False
         self.parts, self.rings, self.pops = [], [], []
 
     def key_play(self, k):
         if k in KEYS:
             p, d = self.turner(k)
             p.shield.down(d, self.now())
+        if self.phase == "command":
+            self.key_command(k)
+        elif self.phase == "speech" and (k in OK or len(self.sides) == 2 and k in KEYS):
+            if self.st < 90 and self.st * 45 < sum(map(len, self.lines)):
+                self.st = 99.0
+            elif self.st >= 90 or self.wait > 0.25:
+                self.end_speech()
         elif k in BACK:
+            self.pause_game()
+
+    def pause_game(self):
+        if self.phase == "guard":          # between turns the song is already waiting
             self.snd.pause(True)
-            self.state, self.sel = "pause", 0
+        self.state, self.sel = "pause", 0
 
     def pause_items(self):
         return ("RESUME", "RESTART", "NEXT LESSON", "SKIP TUTORIAL") if self.tutorial else ("RESUME", "RESTART", "MAPS")
@@ -2495,7 +2723,8 @@ class Game:
             self.state = "play"
             for p in self.sides:
                 p.shield.held = []
-            self.snd.pause(False)
+            if self.phase == "guard":
+                self.snd.pause(False)
             if skip:
                 self.next_lesson()
         elif hit and self.sel == 1:
@@ -2542,9 +2771,11 @@ class Game:
         for p in self.sides:
             self.update_side(p, dt, now)
         beat = 60 / self.song.get("pulse", self.song["bpm"])
-        self.beat = max(0, 1 - ((now - self.song["offset"]) % beat) / beat * 2.2) if now > 0 else 0
+        self.beat = max(0, 1 - ((now - self.song["offset"]) % beat) / beat * 2.2) if now > 0 and self.phase == "guard" else 0
         diff = (self.aim_to - self.aim + math.pi) % (2 * math.pi) - math.pi
         self.aim += diff * min(1, dt * 12)
+        self.foe_show += (self.foe_hp - self.foe_show) * min(1, dt * 6)
+        self.foe_hurt = max(0, self.foe_hurt - dt)
         if any(p.dead for p in self.sides):
             if self.mode != "duet":
                 self.snd.fade(300)
@@ -2556,36 +2787,228 @@ class Game:
             self.over_in -= dt
             if self.over_in <= 0:
                 self.finish_duet()
-        elif now > self.end - 1.4 and not self.ending:
-            self.ending = True
-            self.snd.fade(1300)
-        elif now > self.end and not any(p.live or p.queue for p in self.sides):
-            if self.round < self.rounds:
-                self.next_round()
-            elif self.mode == "duet":
-                self.finish_duet()
-            else:
-                self.finish()
+        elif not self.tutorial:
+            getattr(self, "do_" + self.phase)(dt, now)
 
-    ROUND_LEAD = 5.0
+    # ------------------------------------------------------------- the turns
+    def start_turn(self):
+        """Fifteen seconds of arrows, picking the song up exactly where it paused."""
+        self.phase, self.turn = "guard", self.turn + 1
+        now = self.now() if self.snd.held is not None else 0
+        if self.turn == 1 or now + TURN + 1 > self.end:            # the first turn, or the song has run out
+            if self.snd.on:
+                pygame.mixer.music.stop()
+            self.snd.start(1.2 if self.turn == 1 else 0.6, self.song["length"] > 999)
+            now = 0.0
+        else:
+            self.snd.pause(False)
+        beat = 60 / self.song.get("pulse", self.song["bpm"])
+        off = self.song["offset"]
+        self.turn_start = now
+        self.turn_end = off + math.ceil((now + TURN - off) / beat - 0.001) * beat      # always stop on a beat
+        boost = BOSSES[self.level][self.form - 2] if self.form > 1 else 0.0
+        for p in self.sides:               # the same arrows for both players, so a duet is fair
+            p.act = None
+            p.give(build_turn(self.level, self.song, now, self.turn_end, self.turn - 1, boost, self.luck, self.special))
+        name = self.special if self.special != "FAREWELL" else None
+        self.banner = ("SPECIAL: " + name, EMBER) if name else (style_for(self.level, self.turn - 1), CREAM) if not self.special else None
 
-    def next_round(self):
-        """The boss gets back up: the song again from the top, but harder."""
-        self.round, self.ending = self.round + 1, False
+    def do_guard(self, dt, now):
+        if now < self.turn_end or any(p.live or p.queue for p in self.sides):
+            return
+        self.snd.pause(True)
+        if self.goodbye:
+            self.defeat()
+            return
+        self.phase, self.special = "command", None
         for p in self.sides:
-            chart = build_chart(self.level, self.song, BOSSES[self.level][self.round - 2], self.level == FINAL and self.round == self.rounds, self.luck + self.round)
-            p.queue = sorted(chart, key=lambda a: a.t - a.travel)
-            p.total += len(chart)
-            if not self.endless:
-                p.hp = min(self.maxhp, p.hp + self.maxhp // 2)     # a breath before the storm
-        self.song, self.song_name = self.snd.load(song_key(self.level), tune_key(self.level))
-        self.snd.start(self.ROUND_LEAD, self.song["length"] > 999)
-        self.snd.play("dead")
+            p.act = {"step": "menu", "sel": 0, "t": 0.0, "hit": 0.0, "msg": "", "done": False}
+        self.snd.play("ok")
+
+    def key_command(self, k):
+        """Solo: arrows and Z/X. Duet: each player's own keys, right = yes, left = back."""
+        duet = len(self.sides) == 2
+        if duet and k not in KEYS or not duet and k not in KEYS and k not in OK and k not in BACK:
+            if k in BACK:
+                self.pause_game()
+            return
+        p = self.sides[1 if duet and k not in WASD else 0]
+        d, a = KEYS.get(k), p.act
+        yes, no = (d == RIGHT, d == LEFT) if duet else (k in OK, k in BACK)
+        if a["done"]:
+            return
+        if a["step"] == "strike":
+            if a["t"] > 0.15 and (yes or duet):
+                self.land(p)
+            return
+        n = 2 if a["step"] == "menu" else len(FOOD)
+        if yes and a["step"] == "menu":
+            if a["sel"] == 1 and not p.items():
+                self.snd.play("back")
+                return
+            a.update(step="bag" if a["sel"] else "strike", sel=0, t=0.0)
+            if a["step"] == "bag":
+                a["sel"] = next(i for i, f in enumerate(FOOD) if p.bag[f])
+            self.snd.play("ok")
+        elif yes:
+            self.eat(p, list(FOOD)[a["sel"]])
+        elif no and a["step"] == "bag":
+            a.update(step="menu", sel=1)
+            self.snd.play("back")
+        elif no and not duet:
+            self.pause_game()
+        elif d in (UP, DOWN) or d is not None and not duet:
+            a["sel"] = (a["sel"] + (1 if d in (DOWN, RIGHT) else -1)) % n
+            self.snd.play("move")
+
+    def eat(self, p, food):
+        if not p.bag[food]:
+            self.snd.play("back")
+            return
+        p.bag[food] -= 1
+        heal = FOOD[food][1] or self.maxhp
+        got = min(self.maxhp, p.hp + heal) - p.hp
+        p.hp += got
+        p.act.update(done=True, msg="%s: +%d HP" % (FOOD[food][0], got) if got else "TASTY! HP WAS FULL.", ate=True)
         self.snd.play("heal")
-        self.shake = 6.0 if self.opts["shake"] else 0
-        x, y = (240, 44) if len(self.sides) == 2 else (62, 128)
-        self.burst(x, y, AMBER, 60, 200)
-        self.wipe = 1.0
+        self.burst(p.cx, CY, TEAL, 14, 80)
+
+    def spark(self, act):
+        """Where the spark is on the diagonal, 0 to 1. It sweeps up and back, three times in all."""
+        sweep = max(0.75, 1.2 - self.level * 0.009)
+        u = act["t"] / sweep
+        return (u % 1 if int(u) % 2 == 0 else 1 - u % 1), u >= 3
+
+    def land(self, p):
+        u, _ = self.spark(p.act)
+        off = abs(u - 0.5) * 2
+        k = 1.0 if off < 0.09 else lerp(0.95, 0.25, off)
+        cap = math.ceil(self.foe_max / MIN_HITS / len(self.sides))
+        dmg = min(cap, max(1, round(attack_power(self.flame) * k)))
+        word = "DEAD CENTRE!" if k == 1 else "SOLID" if k > 0.7 else "WEAK"
+        p.act.update(done=True, hit=dmg, power=k, msg="%s  %d DAMAGE" % (word, dmg), stop=u)
+        self.snd.play("perfect" if k == 1 else "block")
+
+    def do_command(self, dt, now):
+        for p in self.sides:
+            a = p.act
+            if a["step"] == "strike" and not a["done"]:
+                a["t"] += dt
+                if self.spark(a)[1]:
+                    a.update(done=True, msg="YOU NEVER SWUNG!", power=0.0, stop=1.0)
+                    self.snd.play("back")
+        if all(p.act["done"] for p in self.sides):
+            dmg = sum(p.act["hit"] for p in self.sides)
+            self.phase, self.wait, self.last_hit = "impact", 1.1, dmg
+            self.foe_hp = max(0, self.foe_hp - dmg)
+            if dmg:
+                self.foe_hurt = 0.6
+                self.shake = 3.0 if self.opts["shake"] else 0
+                self.snd.play("hurt")
+                x, y = self.foe_spot()
+                self.burst(x, y, CREAM, 24, 130)
+
+    def foe_spot(self):
+        return (240, 44) if len(self.sides) == 2 else (62, 128)
+
+    def do_impact(self, dt, now):
+        self.wait -= dt
+        if self.wait > 0:
+            return
+        if self.foe_hp <= 0:
+            if self.level == FINAL:        # one last turn, and none of it hurts
+                self.goodbye, self.special = True, "FAREWELL"
+                self.say(["...OH.", "I REMEMBER THIS PART.", "HERE. TAKE IT. ALL OF IT."])
+            else:
+                self.defeat()
+            return
+        ends = {1: (0.5,), 2: (0.6, 0.25)}.get(len(BOSSES.get(self.level, ())), ())
+        form = 1 + sum(self.foe_hp <= self.foe_max * e for e in ends)
+        if form > self.form:
+            self.form = form
+            title, line = ROUND_TALK[self.level, form]
+            for p in self.sides:           # a breath before the storm
+                p.hp = min(self.maxhp, p.hp + self.maxhp // 2)
+            self.snd.play("dead")
+            self.snd.play("heal")
+            self.shake = 6.0 if self.opts["shake"] else 0
+            self.burst(*self.foe_spot(), AMBER, 60, 200)
+            self.say([line], title)
+            return
+        self.pick_special()
+        self.say(self.choose_lines())
+
+    def pick_special(self):
+        """Every third turn or so; bosses do it more."""
+        every = 2 if self.level in BOSSES else 3
+        if self.turn % every == every - 1:
+            pool = [k for k, v in SPECIALS.items() if self.level >= v[0]]
+            fresh = [k for k in pool if k not in self.said] or pool
+            weights = [0.6 if k == "FRUIT STORM" else 1 for k in fresh]
+            self.special = random.choices(fresh, weights)[0]
+            self.said.append(self.special)
+
+    def choose_lines(self):
+        """One to three lines: a reaction, some teasing, and a warning if one is due."""
+        n, me = self.level, self.sides[0]
+        soft = n > 40
+        count, pools = random.choice((1, 2, 2, 3)), []
+        power = max(p.act.get("power", -1) for p in self.sides)
+        if any(p.act.get("ate") for p in self.sides) and power < 0:
+            pools.append(SAY["ate_soft" if soft else "ate"])
+        elif power == 1:
+            pools.append(SAY["strong_soft" if soft else "strong"])
+        elif 0 <= power < 0.55:
+            pools.append(SAY["weak_soft" if soft else "weak"])
+        if self.foe_hp < self.foe_max * 0.3:
+            pools.append(SAY["losing_soft" if soft else "losing"])
+        elif min(p.hp for p in self.sides) < self.maxhp * 0.3 and not self.endless:
+            pools.append(SAY["you_low_soft" if soft else "you_low"])
+        random.shuffle(pools)
+        own = JABS[n]
+        pools.append(own)
+        pools += [own if n == FINAL else SAY["duet"] if self.mode == "duet" and random.random() < 0.5 else
+                  SAY["soft"] if soft else SAY["cheer"] if random.random() < 0.22 else SAY["tease"] for _ in range(3)]
+        lines = []
+        for pool in pools:
+            fresh = [q for q in pool if q not in self.said and q not in lines]
+            if fresh:
+                lines.append(random.choice(fresh))
+        if self.special:
+            lines = lines[:count - 1] + [random.choice(SAY["warn_soft" if soft else "warn"])]
+        lines = lines[:count]
+        self.said += lines
+        self.said = self.said[-40:]
+        return lines
+
+    def say(self, lines, title=None):
+        self.phase, self.lines, self.title = "speech", lines, title
+        self.st, self.typed, self.wait = 0.0, 0, 0.0
+
+    def do_speech(self, dt, now):
+        n, total = int(self.st * 45), sum(map(len, self.lines))
+        if self.typed < n <= total:
+            self.typed = n + 1
+            self.snd.play("talk")
+        if n >= total:
+            self.wait += dt
+            if self.wait > 3.5:            # moves on by itself if nobody presses anything
+                self.end_speech()
+
+    def end_speech(self):
+        self.start_turn()
+
+    def defeat(self):
+        self.phase, self.wait = "dying", 1.6
+        self.snd.play("dead")
+
+    def do_dying(self, dt, now):
+        self.wait -= dt
+        x, y = self.foe_spot()
+        if random.random() < 0.5:
+            self.burst(x + random.uniform(-24, 24), y + random.uniform(-30, 30), random.choice((AMBER, CREAM, TEAL)), 4, 70)
+        if self.wait <= 0:
+            self.finish_duet() if self.mode == "duet" else self.finish()
 
     def update_side(self, p, dt, now):
         p.hurt, p.flash = max(0, p.hurt - dt), max(0, p.flash - dt * 6)
@@ -2650,6 +3073,16 @@ class Game:
         p.flash = 1.0
         if self.tutorial:
             self.count, self.tip = self.count + 1, "GREAT! RIGHT ON THE BEAT." if a.sharp else "BLOCKED!"
+        if a.kind in FOOD:
+            name, hp, _ = FOOD[a.kind]
+            if p.items() < BAG_SIZE:
+                p.bag[a.kind] += 1
+                self.pop("+1 " + name, CY + 40, TEAL, 0.9, p.cx)
+            else:                          # no room left: eat it on the spot
+                p.hp = min(self.maxhp, p.hp + (hp or self.maxhp))
+                self.pop("BAG FULL: ATE " + name, CY + 40, TEAL, 0.9, p.cx)
+            self.snd.play("heal")
+            return
         heal = (max(4, self.maxhp // 8) if a.kind == "gold" else 0) + (max(2, self.maxhp // 20) if p.combo % 20 == 0 else 0)
         if heal and (p.hp < self.maxhp or a.kind == "gold"):
             p.hp = min(self.maxhp, p.hp + heal)
@@ -2658,7 +3091,7 @@ class Game:
 
     def struck(self, p, a):
         a.state = "done"
-        if a.kind == "gold":               # a missed gift, not a hit
+        if a.kind == "gold" or a.kind in FOOD:     # a missed gift, not a hit
             self.pop("TOO QUICK", CY - 48, DIM, 0.5, p.cx)
             if self.tutorial:
                 self.tip = OOPS["gold"]
@@ -2877,9 +3310,7 @@ class Game:
         text(s, "%d. %s" % (n, NAMES[n]), 53, 151, AMBER)
         text(s, ("BOSS: " if boss else "VS ") + FOES[n][0], 53, 164, EMBER if boss else CREAM)
         text(s, "SONG: " + (SONGS[key][1] if ok else TUNES[tune_key(n)]), 53, 177, CREAM)
-        rounds = 1 + len(BOSSES.get(n, ()))
-        secs = int(self.snd.length.get(key, 0) if ok else BUILT_IN_LENGTH) * rounds
-        text(s, ("LENGTH %d:%02d  " % divmod(secs, 60) if secs else "") + ("SONG X%d!" % rounds if boss else "FULL SONG"), 53, 190)
+        text(s, "FOE HP %d" % foe_hp(n) + ("  CHANGES FORM!" if boss else ""), 53, 190)
         text(s, "SPEED", 53, 203)
         for i in range(MAX_LEVEL):
             s.fill(EMBER if i < n else (50, 44, 74), (89 + i * 3, 203, 2, 7))
@@ -2899,8 +3330,8 @@ class Game:
         text(s, "Z START   TAB CHANGE MODE   X BACK", 240, 254, DIM, 1, "c")
 
     def draw_help(self, s):
-        if self.sel == 1:
-            self.draw_help_rare(s)
+        if self.sel:
+            (self.draw_help_rare if self.sel == 1 else self.draw_help_fight)(s)
             return
         self.backdrop(s, 1)
         text(s, "HOW TO PLAY", 240, 10, AMBER, 2, "c")
@@ -2931,6 +3362,28 @@ class Game:
                 text(s, ln, x + 106, y + 30 + j * 11)
         text(s, "PRESS RIGHT AS IT LANDS = PERFECT.   > MORE ARROWS   X BACK", 240, 254, DIM, 1, "c")
 
+    def draw_help_fight(self, s):
+        self.backdrop(s, 1)
+        text(s, "FIGHTING BACK", 240, 10, AMBER, 2, "c")
+        info = ("SURVIVE 15 SECONDS OF ARROWS. THEN IT IS YOUR MOVE.",
+                "STRIKE: STOP THE SPARK IN THE MIDDLE OF THE DIAGONAL. CLOSER IS STRONGER. EVERY FOE TAKES AT LEAST 4 HITS.",
+                "BAG: EAT FRUIT TO HEAL. YOU START WITH ONE APPLE. IT HOLDS 8.",
+                "SPECIAL ATTACKS COME EVERY FEW TURNS. FAST BURSTS ALWAYS COME FROM ONE SIDE.")
+        y = 32
+        for ln in info:
+            rows = wrap(ln, 66)
+            panel(s, 20, y, 440, 13 + 11 * len(rows))
+            for i, q in enumerate(rows):
+                text(s, q, 34, y + 8 + i * 11)
+            y += 17 + 11 * len(rows)
+        panel(s, 20, y, 440, 60, TEAL)
+        for i, (f, (name, hp, _)) in enumerate(FOOD.items()):
+            x = 75 + i * 110
+            draw_food(s, x, y + 16, f)
+            text(s, name, x, y + 31, CREAM, 1, "c")
+            text(s, "HEALS %d" % hp if hp else "HEALS ALL", x, y + 43, TEAL, 1, "c")
+        text(s, "< RARE ARROWS    X BACK", 240, 256, DIM, 1, "c")
+
     def draw_help_rare(self, s):
         self.backdrop(s, 1)
         text(s, "MORE ARROWS", 240, 10, AMBER, 2, "c")
@@ -2952,7 +3405,7 @@ class Game:
             text(s, name, 88, y + 15, A_COL[k][1] if k == "black" else A_COL[k][0])
             for j, ln in enumerate(wrap(desc, 50)):
                 text(s, ln, 146, y + 15 + j * 10)
-        text(s, "< MAIN ARROWS   X BACK", 240, 256, DIM, 1, "c")
+        text(s, "< MAIN ARROWS    > FIGHTING    X BACK", 240, 256, DIM, 1, "c")
 
     def draw_options(self, s):
         self.backdrop(s, 2)
@@ -3033,15 +3486,18 @@ class Game:
     def draw_play(self, s):
         now = self.now()
         sky = self.sky_of(1 if self.tutorial else self.level)
-        if self.level == FINAL and self.round == 3 and not self.tutorial:
+        if self.level == FINAL and self.form == 3 and not self.tutorial:
             sky = 8                        # the storm breaks and morning comes
         self.backdrop(s, sky)
         duet = len(self.sides) == 2
         foe = 1 if self.tutorial else self.level
-        if duet:
-            draw_foe(s, foe, 240, 44, self.t, self.beat, self.aim, False, self.round)
-        else:
-            draw_foe(s, foe, 62, 128, self.t, self.beat, self.aim, True, self.round)
+        x, y = self.foe_spot()
+        if not duet and (self.foe_hurt > 0 or self.phase == "dying"):
+            draw_roof(s, x, y)
+        if self.foe_hurt > 0:
+            x += int(math.sin(self.foe_hurt * 60) * 5 * self.foe_hurt / 0.6)
+        if self.phase != "dying" or (self.wait > 0.5 and self.t % 0.12 < 0.08):
+            draw_foe(s, foe, x, y, self.t, self.beat, self.aim, not duet, self.form)
         for i, p in enumerate(self.sides):
             self.draw_side(s, p, now, sky)
         self.draw_effects(s)
@@ -3054,14 +3510,25 @@ class Game:
             self.hud(s, now)
         if self.mode == "mirror":
             text(s, "MIRROR: LEFT AND RIGHT SWAPPED", CX, 6, TEAL, 1, "c")
-        if self.round > 1 and now < 0.4:
-            title, line = ROUND_TALK[self.level, self.round]
-            panel(s, 80, 86, 320, 84, EMBER)
-            text(s, title, CX, 98, AMBER, 2, "c")
-            for i, ln in enumerate(wrap(line, 48)):
-                text(s, ln, CX, 122 + i * 12, CREAM, 1, "c")
-            text(s, "ROUND %d: SAME SONG, HARDER.  +HALF FLAME" % self.round, CX, 154, TEAL, 1, "c")
-        elif now < 1.6 and self.round == 1:
+        if self.phase == "command":
+            for p in self.sides:
+                self.draw_command(s, p)
+        elif self.phase == "impact":
+            for p in self.sides:
+                self.draw_command(s, p)
+            if self.last_hit:
+                x, y = self.foe_spot()
+                text(s, str(self.last_hit), x, y - 50 + (10 if duet else 0) - int((1.1 - self.wait) * 12), AMBER, 3, "c")
+        elif self.phase == "speech":
+            self.draw_speech(s)
+        elif self.phase == "guard" and self.turn > 1 and self.banner and now < self.turn_start + 1.3:
+            word, col = self.banner
+            if duet:
+                panel(s, 240 - text_w(word) // 2 - 12, 100, text_w(word) + 24, 22, col)
+                text(s, word, CX, 107, col, 1, "c")
+            else:
+                text(s, word, CX, 58, col, 2 if text_w(word, 2) < 220 else 1, "c")
+        elif now < 1.6 and self.turn == 1:
             y = 104 if duet else 62
             if duet:
                 panel(s, 110, 94, 260, 46)
@@ -3119,12 +3586,84 @@ class Game:
             for g in (3, 2, 1):            # ghost trail
                 tx, ty = a.pos(now - g * 0.022, cx)
                 s.fill(mix(INK, dark, 1 - g * 0.22), (int(tx) - 1, int(ty) - 1, 3, 3))
-            if a is p.live[0] or a.kind == "gold":     # the next arrow to land glows
+            if a is p.live[0] or a.kind == "gold" or a.kind in FOOD:     # the next arrow to land glows
                 glow(s, x, y, 11, mix(INK, dark, 0.45))
             draw_arrow(s, x, y, a.heading(now, cx), kind, 1.0, a.shifting(now), 2 if a.shifting(now) else a.swing)
 
     def progress(self, now):
-        return (self.round - 1 + max(0, min(1, now / self.end))) / self.rounds
+        """How much of this turn is over."""
+        if self.phase != "guard":
+            return 1.0
+        return max(0, min(1, (now - self.turn_start) / max(1, self.turn_end - self.turn_start)))
+
+    def foe_bar(self, s, x, y, w):
+        s.fill(INK, (x - 1, y - 1, w + 2, 6))
+        s.fill((60, 30, 52), (x, y, w, 4))
+        s.fill(CREAM, (x, y, int(w * self.foe_show / self.foe_max), 4))
+        s.fill((226, 70, 90), (x, y, math.ceil(w * self.foe_hp / self.foe_max), 4))
+
+    def draw_command(self, s, p):
+        a, duet = p.act, len(self.sides) == 2
+        cx = p.cx
+        if a["step"] == "strike":          # a spark runs along the diagonal; the middle hurts most
+            x0, y0, x1, y1 = cx - 72, CY + 52, cx + 72, CY - 52
+            ink = [(x0 - 12, y0 - 2), (x1 - 12, y1 - 14), (x1 + 12, y1 + 2), (x0 + 12, y0 + 14)]
+            poly(s, INK, ink)
+            for i in range(37):
+                u = i / 36
+                off = abs(u - 0.5) * 2
+                c = TEAL if off < 0.09 else mix(AMBER, EMBER, off * 1.3) if off < 0.7 else (110, 50, 70)
+                h = 2 + int((1 - off) * 5)
+                x, y = lerp(x0, x1, u), lerp(y0, y1, u)
+                pygame.draw.line(s, c, (int(x - h * 0.6), int(y - h * 0.8)), (int(x + h * 0.6), int(y + h * 0.8)), 2)
+            u = a["stop"] if "stop" in a else self.spark(a)[0]
+            x, y = lerp(x0, x1, u), lerp(y0, y1, u)
+            glow(s, x, y, 13, (90, 76, 40))
+            pygame.draw.line(s, INK, (int(x - 9), int(y - 12)), (int(x + 9), int(y + 12)), 6)
+            pygame.draw.line(s, CREAM, (int(x - 8), int(y - 11)), (int(x + 8), int(y + 11)), 3)
+        w = 176
+        if a["done"]:
+            panel(s, cx - w // 2, 208, w, 26, TEAL if a.get("ate") else AMBER)
+            text(s, a["msg"], cx, 217, CREAM, 1, "c")
+        elif a["step"] == "strike":
+            panel(s, cx - w // 2, 208, w, 26, AMBER)
+            text(s, "HIT THE MIDDLE!  " + ("ANY KEY" if duet else "PRESS Z"), cx, 217, CREAM, 1, "c")
+        elif a["step"] == "menu":
+            panel(s, cx - w // 2, 184, w, 60, P_COL[self.sides.index(p)] if duet else CREAM)
+            for i, word in enumerate(("STRIKE", "BAG  (%d/%d)" % (p.items(), BAG_SIZE))):
+                on = i == a["sel"]
+                text(s, word, cx - 50, 195 + i * 15, AMBER if on else CREAM if i == 0 or p.items() else DIM)
+                if on:
+                    self.cursor(s, cx - 70, 195 + i * 15)
+            text(s, ("W/S MOVE  D OK" if p is self.sides[0] else "UP/DOWN  RIGHT OK") if duet else "ARROWS CHOOSE   Z OK", cx, 228, DIM, 1, "c")
+        else:
+            panel(s, cx - w // 2, 158, w, 88, TEAL)
+            for i, (f, (name, hp, _)) in enumerate(FOOD.items()):
+                y, on, has = 169 + i * 15, i == a["sel"], p.bag[f] > 0
+                draw_food(s, cx - 60, y + 3, f)
+                text(s, "%s X%d" % (name, p.bag[f]), cx - 46, y, AMBER if on else CREAM if has else (74, 70, 98))
+                text(s, "+%d" % hp if hp else "FULL", cx + 78, y, TEAL if has else (74, 70, 98), 1, "r")
+                if on:
+                    self.cursor(s, cx - 80, y)
+            text(s, ("D EAT  A BACK" if p is self.sides[0] else "RIGHT EAT  LEFT BACK") if duet else "Z EAT   X BACK", cx, 232, DIM, 1, "c")
+
+    def draw_speech(self, s):
+        rows = []
+        for ln in self.lines:
+            rows += wrap(ln, 36)
+        h = 32 + 12 * len(rows) + (18 if self.title else 0)
+        y = 246 - h
+        panel(s, 122, y, 236, h, EMBER if self.title or self.special else CREAM)
+        if self.title:
+            text(s, self.title, CX, y + 10, AMBER, 2 if text_w(self.title, 2) < 220 else 1, "c")
+            y += 18
+        text(s, FOES[self.level][0], 134, y + 10, COPPER)
+        left = int(self.st * 45)
+        for i, ln in enumerate(rows):
+            text(s, ln[:max(0, left)], 134, y + 23 + i * 12)
+            left -= len(ln)
+        if left > 0 and self.t % 0.8 < 0.5:
+            text(s, "Z", 344, 246 - 15, AMBER)
 
     def duet_hud(self, s, now):
         for i, p in enumerate(self.sides):
@@ -3142,6 +3681,7 @@ class Game:
             text(s, "ENDLESS" if self.endless else str(p.hp), 236 if i == 0 else 244, 246 if self.endless and i else 259, P_COL[i], 1, "r" if i == 0 else "l")
         s.fill((50, 44, 74), (200, 2, 80, 3))
         s.fill(TEAL, (200, 2, int(80 * self.progress(now)), 3))
+        self.foe_bar(s, 180, 8, 120)
 
     def lesson_box(self, s):
         name, advice, kinds, goal, _ = LESSONS[min(self.lesson, len(LESSONS) - 1)]
@@ -3167,7 +3707,11 @@ class Game:
     def hud(self, s, now):
         p = self.sides[0]
         panel(s, 376, 84, 96, 104)
-        text(s, "MAP" if self.rounds == 1 else "ROUND %d" % self.round, 386, 95, DIM)
+        panel(s, 6, 6, 112, 34)
+        text(s, FOES[self.level][0], 15, 14, COPPER)
+        text(s, "%d" % self.foe_hp, 109, 14, CREAM, 1, "r")
+        self.foe_bar(s, 15, 27, 94)
+        text(s, "MAP", 386, 95, DIM)
         text(s, str(self.level), 462, 95, AMBER, 1, "r")
         text(s, "SCORE", 386, 111, DIM)
         text(s, "%d" % p.score, 462, 111, CREAM, 1, "r")
@@ -3279,7 +3823,7 @@ class Game:
                     pygame.quit()
                     return
                 if e.type == pygame.WINDOWFOCUSLOST and self.state == "play":
-                    self.key_play(pygame.K_ESCAPE)
+                    self.pause_game()
                 self.event(e)
             self.update(dt)
             self.draw()

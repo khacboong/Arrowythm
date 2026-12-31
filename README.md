@@ -23,7 +23,17 @@ python3 strontythm.py
 | Spiral (rare) | Circles you before it strikes |
 | Rainbow (rare) | Follow the rule of its last colour |
 
-50 maps in five chapters, each with its own foe and a full song. Every tenth map is a boss: the song repeats, harder each time. Map 50 has three rounds and an ending. Beat a map to open the next one.
+50 maps in five chapters, each with its own foe. Every tenth map is a boss that changes form as it loses HP, and map 50 has an ending.
+
+### Fighting
+
+A map ends when the foe runs out of HP. Guard for 15 seconds, then the song pauses and you choose:
+
+- **Strike**: stop the spark in the middle of the diagonal. Closer to the middle does more damage. No foe goes down in fewer than 4 hits.
+- **Bag**: eat fruit you caught. Apple 10 HP, butterscotch 18, ice cream 30, golden apple all of it. Fruit arrows never hurt.
+
+Every turn is one attack style with a set pattern of arrows (see `STYLES`), and every few turns there is a special attack (`SPECIALS`).
+ Beat a map to open the next one.
 
 ### Flame level
 
@@ -64,4 +74,4 @@ Type `admin` on the title screen to change your HP, up to 999 or infinite, or to
 
 ### Tuning
 
-All difficulty numbers come from `difficulty(n)` near the top of `strontythm.py`, which works up to level 100. No two arrows land closer than `MIN_GAP` (0.2 s). Arrow speed depends on the attack: see `ATTACKS` and the `Attacks` class.
+All difficulty numbers come from `difficulty(n)` near the top of `strontythm.py`, which works up to level 100. Arrows land at least 0.3 s apart, or 0.2 s from map 40 on (`min_gap`). Special attacks may fire bursts 0.1 s apart, but only from one side. Arrow speed depends on the attack: see `ATTACKS` and the `Attacks` class.
