@@ -17,7 +17,7 @@ namespace Arrowythm
         public Dictionary<string, int> levelBest = new Dictionary<string, int>();      // server and level: best percentage
         public bool Custom => custom != null;
 
-        static Difficulty Pace(LevelData l) => new Difficulty { travel = 1.5 * 10 / l.speed, rate = 2, gap = 0.3, curveSide = 1, damage = (int)Ceiling(Rules.BASE_HP / (double)l.hits) };
+        static Difficulty Pace(LevelData l) => new Difficulty { travel = 1.5 * 10 / l.speed, rate = 2, gap = 0.3, curveSide = 1, damage = (int)Ceiling(Rules.HIT / (double)l.hits) };
 
         /// <summary>How far round, in eighths, from the side in the file to the side the shield must face. A yellow arrow turns on its way.</summary>
         static int Turned(int kind) => LevelData.KINDS[kind] == "yellow" ? 2 : 0;

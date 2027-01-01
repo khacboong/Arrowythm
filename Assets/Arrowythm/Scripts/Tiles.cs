@@ -380,7 +380,7 @@ namespace Arrowythm
             var d = work.d;
             var pace = Pace(d);
             double zero = d.Time(0), now = (t - shownAt) + zero;
-            var side = new Side(352, new Player(10, new Dictionary<string, int>()));
+            var side = new Side(352, new Player(10));
             int first = Max(0, (int)(d.At(now) / 96) - 1);
             for (int k = first; k < first + 40; k++)
             {

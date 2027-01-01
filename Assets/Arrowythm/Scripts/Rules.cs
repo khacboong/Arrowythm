@@ -70,17 +70,14 @@ namespace Arrowythm
                 rate = Min(9.0, 0.9 + 0.36 * (x - 1)),                 // arrows per second
                 gap = Max(MinGap(n), 0.70 * Pow(0.82, x - 1)),         // usual closest pair
                 curveSide = Min(0.5, 0.25 + 0.05 * (x - 2)),           // curved ones ending on a straight side
-                damage = n >= 50 ? 8 : n > 40 ? 6 : n > 30 ? 5 : Min(4, 2 + (int)x / 5),
+                damage = 1,                                            // every miss is one hit
             };
         }
 
-        // ------------------------------------------------------- flame level
-        public const int BASE_HP = 20;
-        public static readonly int[] HP_CHOICES = { 20, 30, 50, 100, 200, 500, 999, 0 };     // admin panel; 20 means "by level", 0 infinite
-        public const int MAX_FLAME = 20;
-        public const int RUN_FLAME = 15;                 // the level reached by clearing every map once
-        public const int HP_PER_FLAME = 4;
-        public const double REPLAY_XP = 0.85;            // share of the XP for clearing a map again
+        // ------------------------------------------------------------- hits
+        public const int HITS = 10;                      // misses that put the light out on a main map; a level of a player has its own number
+        public const int HIT_BACK = 30;                  // this many blocks in a row give one hit back
+        public const int HIT = 20;                       // how finely the flame of a player's level is counted
 
         /// <summary>Bosses change form as they lose HP, and each form is this much harder.</summary>
         public static readonly Dictionary<int, double[]> BOSSES = new Dictionary<int, double[]>
@@ -88,51 +85,26 @@ namespace Arrowythm
             [1] = new[] { 0.5 }, [2] = new[] { 0.5 }, [3] = new[] { 0.5 }, [4] = new[] { 0.5 }, [FINAL] = new[] { 0.7, 1.4 },
         };
 
-        public static int MapXp(int n, bool again = false)
-        {
-            int xp = n == FINAL ? 1800 : 400 + 200 * n;
-            return again ? (int)(xp * REPLAY_XP) : xp;
-        }
-
-        static readonly int runXp = Enumerable.Range(1, MAX_LEVEL).Sum(n => MapXp(n));      // 6800
-        /// <summary>Total XP needed for a level, tuned so one full run ends exactly on RUN_FLAME.</summary>
-        public static int FlameNeed(int lv) => (int)Ceiling(runXp * 0.98 * Pow((lv - 1) / (double)(RUN_FLAME - 1), 2));
-        public static int FlameOf(int xp) { int lv = MAX_FLAME; while (lv > 1 && xp < FlameNeed(lv)) lv--; return lv; }
-        public static int FlameHp(int lv) => BASE_HP + HP_PER_FLAME * (lv - 1);
-
         // ------------------------------------------------------------- fight
         public const double TURN = 15;                   // seconds of arrows before you may act
         public const int MIN_HITS = 4;                   // no foe can go down in fewer strikes than this
-        public const int BAG_SIZE = 20;                  // the bag is saved and goes with you to every map
-        public const double FOOD_CHANCE = 0.2;           // of a fruit in a turn: never more than one, and rarer than rare arrows
         public const double SAFE_TIME = 1.0;             // seconds you cannot be hurt after taking a hit
         public const int COMBO_SHOWS = 5;                // a combo appears beside the ring once it passes this
         public const double PAIR_SLOW = 0.65;            // one player guarding two lanterns gets this share of the arrows
 
-        public static readonly string[] FOODS = { "apple", "scotch", "cone", "golden" };
-        /// <summary>Name, HP it heals (0 = all of it), how often it is picked, first map it appears on.</summary>
-        public static readonly Dictionary<string, (string name, int hp, int weight, int from)> FOOD = new Dictionary<string, (string, int, int, int)>
-        {
-            ["apple"] = ("APPLE", 10, 50, 1), ["scotch"] = ("BUTTERSCOTCH", 18, 28, 2), ["cone"] = ("ICE CREAM", 30, 17, 4), ["golden"] = ("GOLDEN APPLE", 0, 5, 5),
-        };
         public static readonly Dictionary<int, string> CHEERS = new Dictionary<int, string>
         {
             [10] = "NICE!", [25] = "ON FIRE!", [50] = "BLAZING!", [100] = "UNSTOPPABLE!", [200] = "PURE LIGHT!", [400] = "LEGEND!",
         };
 
-        /// <summary>Damage of a perfect strike.</summary>
-        public static double AttackPower(double lv) => 10 + lv;
+        public const int STRIKE = 20;                    // damage of a strike dead in the middle; no strike ever does more
         /// <summary>Score multiplier: grows evenly with every block in a row, up to x3 at a 100 combo.</summary>
         public static double ComboScore(int combo) => Min(3, 1 + combo * 0.02);
-        /// <summary>Extra strike damage: +0.5% for every block in a row, up to +50%.</summary>
+        /// <summary>A strike beside the middle does +0.5% for every block in a row, up to +50%.</summary>
         public static double ComboPower(int combo) => Min(0.5, combo * 0.005);
 
-        /// <summary>Enough for a set number of perfect strikes at the level you would arrive with.</summary>
-        public static int FoeHp(int n)
-        {
-            int before = Enumerable.Range(1, n - 1).Sum(k => MapXp(k));
-            return (int)Round(MapOf(n).hits * AttackPower(n == FINAL ? RUN_FLAME : FlameOf(before)));
-        }
+        /// <summary>A good player lands about 16 a strike, so this is how many turns the fight takes.</summary>
+        public static int FoeHp(int n) => MapOf(n).hits * 16;
         /// <summary>HP of each foe on a map. Two together have more than one alone.</summary>
         public static int FoeShare(int n) => (int)Round(FoeHp(n) * (Words.PAIRS.ContainsKey(MapOf(n).foe) ? 0.62 : 1));
         public static int[] FoeIds(int n) => Words.PAIRS.TryGetValue(MapOf(n).foe, out var p) ? new[] { MapOf(n).foe, p.foe } : new[] { MapOf(n).foe };

@@ -35,7 +35,6 @@ namespace Arrowythm
                 case "beat": DrawBeat(s); DrawSure(s); break;
                 case "pictures": DrawPictures(s); break;
                 case "options": DrawOptions(s); break;
-                case "admin": DrawAdmin(s); break;
                 case "talk": DrawTalk(s); break;
                 case "terms": DrawTerms(s); break;
                 case "loading": DrawLoading(s); break;
@@ -50,7 +49,7 @@ namespace Arrowythm
                 case "duel": DrawDuel(s); break;
                 case "duelend": DrawDuelEnd(s); break;
             }
-            if (!Typing && (state == "levels" || state == "help" || state == "options" || state == "admin" || state == "icon" || state == "awards" || state == "arrows"
+            if (!Typing && (state == "levels" || state == "help" || state == "options" || state == "icon" || state == "awards" || state == "arrows"
                 || state == "mine" || state == "draft" || state == "getsong" || state == "pick" || state == "files" || state == "songs" || state == "song" || state == "publish" || state == "moving" || state == "level" || state == "user" || state == "browse" || state == "rate" || state == "talk2" || state == "duels" || state == "seek" || state == "board" || state == "setup" || state == "beat" || state == "pictures" || state == "servers" || state == "server" || state == "owner" || state == "players" || state == "player" || state == "profile" || state == "create" || state == "talk" || state == "loading" || state == "terms" && opts.terms >= Terms.VERSION)) BackButton(s);
             DrawToast(s);
             if (wipe > 0) for (int i = 0; i < H; i += 18) s.Fill(INK, 0, i, W, (int)(18 * wipe));      // shutters open on every new screen
@@ -74,11 +73,7 @@ namespace Arrowythm
             foreach (var l in leaves) s.Fill(c, (int)l[0], (int)l[1], Sin(t * 3 + l[3]) > 0 ? 2 : 1, 1);
         }
 
-        void XpBar(Surf s, int x, int y, int w)
-        {
-            int lv = Rules.FlameOf(xp), a = Rules.FlameNeed(lv), b = Rules.FlameNeed(Min(Rules.MAX_FLAME, lv + 1));
-            Bar(s, x, y, w, 4, lv == Rules.MAX_FLAME ? 1 : (xp - a) / (double)(b - a), TEAL);
-        }
+        static string Hits(int n) => n + (n == 1 ? " HIT" : " HITS");
 
         void Cursor(Surf s, int x, int y) => s.Blit(Art.Flame(t), x + Round(Sin(t * 6)), y - 3);
 
@@ -156,8 +151,8 @@ namespace Arrowythm
             foreach (var ln in new[]
             {
                 "SURVIVE 15 SECONDS OF ARROWS. THEN IT IS YOUR MOVE.",
-                "STRIKE: PICK A FOE, THEN STOP THE SPARK IN THE MIDDLE. A LONG COMBO HITS HARDER TOO. EVERY FOE TAKES AT LEAST 4 HITS.",
-                "BAG: EAT FRUIT TO HEAL. IT IS SAVED AND WORKS ON ANY MAP.",
+                "FIGHT: STOP THE SPARK IN THE MIDDLE. DEAD CENTRE DOES 20 DAMAGE, THE MOST THERE IS. IF YOU ARE A LITTLE OFF, A LONG COMBO HELPS.",
+                "YOU HAVE 10 HITS ON EVERY MAIN MAP. 30 BLOCKS IN A ROW GIVE ONE BACK. PLAYERS' LEVELS SET THEIR OWN NUMBER.",
                 "SPECIAL ATTACKS COME EVERY FEW TURNS. FAST BURSTS ALWAYS COME FROM ONE SIDE.",
             })
             {
@@ -166,15 +161,8 @@ namespace Arrowythm
                 foreach (var (i, q) in Each(rows)) Text(s, q, 34, y + 8 + i * 11);
                 y += 17 + 11 * rows.Count;
             }
-            Panel(s, 20, y, 440, 60, TEAL);
-            foreach (var (i, k) in Each(Rules.FOODS))
-            {
-                var f = Rules.FOOD[k];
-                int x = 75 + i * 110;
-                Art.Food(s, x, y + 16, k);
-                Text(s, f.name, x, y + 31, CREAM, 1, 'c');
-                Text(s, (f.hp > 0 ? "+" + f.hp : "FULL") + (k == "apple" ? "" : "  MAP " + f.from + "+"), x, y + 43, TEAL, 1, 'c');
-            }
+            Art.Hero(s, 240, 214, t);
+            Art.Shield(s, 240, 214, t * 2);
             Text(s, "< MORE ARROWS    " + Tip("X", "{BACK}") + " BACK", 240, 256, DIM, 1, 'c');
         }
 
@@ -263,29 +251,6 @@ namespace Arrowythm
                 : sel == 3 ? (lost.Count > 0 ? "MISSING FROM DOWNLOADS: " + string.Join(", ", lost) + "." : "ALL YOUR SONGS WERE FOUND.")
                 : "LEFT AND RIGHT CHANGE A SETTING. EVERYTHING SAVES BY ITSELF.";
             foreach (var (i, ln) in Each(Wrap(msg, 45))) Text(s, ln, 102, 197 + i * 11);
-        }
-
-        void DrawAdmin(Surf s)
-        {
-            Backdrop(s, 3); Shade(s);
-            Heading(s, "ADMIN PANEL", 240, 18, 2, EMBER);
-            Text(s, "FLAME (HP)", 240, 46, CREAM, 1, 'c');
-            for (int i = 0; i < Rules.HP_CHOICES.Length; i++)
-            {
-                int hp = Rules.HP_CHOICES[i], x = 68 + i % 4 * 88, y = 64 + i / 4 * 50;
-                int box = i;
-                Hot(x, y, 80, 42, () => { sel = box; opts.hp = Rules.HP_CHOICES[box]; level = Nearest(level); Save(); snd.Play("ok"); });
-                Panel(s, x, y, 80, 42, i == sel ? AMBER : DIM);
-                Col col = i == sel ? AMBER : hp == opts.hp ? TEAL : CREAM;
-                if (hp == Rules.BASE_HP) Text(s, "BY LEVEL", x + 42, y + 18, col, 1, 'c');
-                else if (hp > 0) Text(s, hp.ToString(), x + 40, y + 14, col, 2, 'c');
-                else Text(s, "INFINITE", x + 40, y + 18, col, 1, 'c');
-                if (i == sel) Cursor(s, x + 5, y + 17);
-            }
-            Panel(s, 68, 178, 344, 46);
-            string msg = opts.hp != Rules.BASE_HP ? "ADMIN RUN. NO SCORES, XP OR CLEARED MAPS, SO YOUR REAL PROGRESS STAYS FAIR." : "NORMAL GAME. SCORES, XP AND CLEARED MAPS ARE SAVED.";
-            foreach (var (i, ln) in Each(Wrap(msg, 52))) Text(s, ln, 80, 189 + i * 12);
-            Text(s, Tip("ARROWS CHOOSE   Z OR X DONE", "{OK} OR {BACK} DONE"), 240, 246, DIM, 1, 'c');
         }
 
         // ------------------------------------------------------ before a fight
@@ -453,7 +418,7 @@ namespace Arrowythm
                     var q = a.Pos(now - g * 0.022, cx);
                     s.Fill(Mix(INK, dark, 1 - g * 0.22), (int)q.x - 1, (int)q.y - 1, 3, 3);
                 }
-                if (n == 0 || goodbye || a.IsFood) Glow(s, x, y, 11, Mix(INK, dark, 0.45));      // the next arrow to land glows
+                if (n == 0 || goodbye ) Glow(s, x, y, 11, Mix(INK, dark, 0.45));      // the next arrow to land glows
                 Art.DrawArrow(s, x, y, a.Heading(now, cx), kind, 1, a.Way);
             }
         }
@@ -587,9 +552,8 @@ namespace Arrowythm
             s.Fill(TEAL, 386, 175, (int)(76 * Progress(now)), 3);
             TopBar(s, reached / 100.0);
             Panel(s, 376, 194, 96, 32);
-            Text(s, "LV " + flame, 386, 202, DIM);
-            Text(s, endless ? "ENDLESS" : me.hp + "/" + maxhp, 462, 202, me.hp > maxhp * 0.3 ? CREAM : WARN, 1, 'r');
-            if (admin) Label(s, "ADMIN RUN", 424, 232, EMBER);
+            Text(s, "FLAME", 386, 202, DIM);
+            Text(s, endless ? "ENDLESS" : Hits(me.hp), 462, 202, me.hp > maxhp * 0.3 ? CREAM : WARN, 1, 'r');
             s.Fill(BARE, 386, 213, 76, 5);
             s.Fill(CREAM, 386, 213, (int)(76 * me.hpShow / maxhp), 5);
             s.Fill(EMBER, 386, 213, 76 * me.hp / maxhp, 5);
@@ -625,7 +589,7 @@ namespace Arrowythm
             s.Fill(EMBER, 8, 257, 464 * me.hp / maxhp, 10);
             s.Fill(AMBER, 8, 257, 464 * me.hp / maxhp, 2);
             s.Fill(INK, CX - 62, 257, 124, 10);
-            Text(s, "LV " + flame + "   " + (endless ? "ENDLESS" : me.hp + "/" + maxhp) + (admin ? "   ADMIN" : ""), CX, 259, CREAM, 1, 'c');
+            Text(s, endless ? "ENDLESS" : Hits(me.hp) + " LEFT", CX, 259, CREAM, 1, 'c');
         }
 
         void DuetHud(Surf s, double now)
@@ -663,7 +627,6 @@ namespace Arrowythm
                 if (Over(cx - w / 2, y, w, h)) s.Fill((70, 56, 122), cx - w / 2 + 4, (int)y, w - 8, (int)h - 1);
                 zones.Add(new Zone { x = cx - w / 2, y = y, w = w, h = h, pick = () => a.sel = i, act = () => { a.sel = i; KeyCommand(Yes(p)); } });
             }
-            void Leave(double y) => Hot(cx - w / 2, y, w, 12, () => KeyCommand(No(p)));
             if (a.step == "strike" && !a.done) Hot(duet ? cx - 120 : 0, 0, duet ? 240 : W, H, () => KeyCommand(Yes(p)));
             if (a.step == "strike")                      // a spark runs along the diagonal; the middle hurts most
             {
@@ -688,7 +651,7 @@ namespace Arrowythm
             bool OnPad(bool one) => pad != null && (one ? padCount > 1 : padCount > 0);
             if (a.done)
             {
-                Panel(s, cx - w / 2, 208, w, 26, a.ate ? TEAL : AMBER);
+                Panel(s, cx - w / 2, 208, w, 26, AMBER);
                 Text(s, a.msg, cx, 217, CREAM, 1, 'c');
             }
             else if (a.step == "strike")
@@ -701,7 +664,7 @@ namespace Arrowythm
                 var alive = foes.Where(f => f.Alive).ToList();
                 int h = 38 + 18 * alive.Count;
                 Panel(s, cx - w / 2, 246 - h, w, h, EMBER);
-                Text(s, "STRIKE WHO?", cx - 78, 256 - h, DIM);
+                Text(s, "FIGHT WHO?", cx - 78, 256 - h, DIM);
                 for (int i = 0; i < alive.Count; i++)
                 {
                     int y = 270 - h + i * 18;
@@ -718,31 +681,10 @@ namespace Arrowythm
             }
             else if (a.step == "menu")
             {
-                Panel(s, cx - w / 2, 184, w, 60, duet ? P_COL[sides.IndexOf(p)] : CREAM);
-                var words = new[] { "STRIKE", "BAG  (" + me.Items + "/" + Rules.BAG_SIZE + ")" };
-                for (int i = 0; i < 2; i++)
-                {
-                    Pick(190 + i * 18, 18, i);
-                    Wide(s, cx - 72, 191 + i * 18, 144, 15, i == 0 ? RUST : (40, 140, 130), i == a.sel, words[i], "", i == 0 || me.Items > 0 ? CREAM : DIM);
-                }
-                Text(s, !duet ? Tip("ARROWS CHOOSE   Z OK", "STICK CHOOSES   {OK} OK") : OnPad(first) ? Tip("", "STICK MOVE  {OK} OK") : first ? "W/S MOVE  D OK" : "UP/DOWN  RIGHT OK", cx, 228, DIM, 1, 'c');
-            }
-            else
-            {
-                Panel(s, cx - w / 2, 158, w, 88, TEAL);
-                foreach (var (i, k) in Each(Rules.FOODS))
-                {
-                    var f = Rules.FOOD[k];
-                    int y = 169 + i * 15;
-                    bool on = i == a.sel, has = me.bag[k] > 0;
-                    Pick(y - 4, 15, i);
-                    Art.Food(s, cx - 60, y + 3, k);
-                    Text(s, f.name + " X" + me.bag[k], cx - 46, y, on ? AMBER : has ? CREAM : FADED);
-                    Text(s, f.hp > 0 ? "+" + f.hp : "FULL", cx + 78, y, has ? TEAL : FADED, 1, 'r');
-                    if (on) Cursor(s, cx - 80, y);
-                }
-                Leave(230);
-                Text(s, !duet ? Tip("Z EAT   X BACK", "{OK} EAT   {BACK} BACK") : OnPad(first) ? Tip("", "{OK} EAT  {BACK} BACK") : first ? "D EAT  A BACK" : "RIGHT EAT  LEFT BACK", cx, 232, DIM, 1, 'c');
+                Panel(s, cx - w / 2, 192, w, 52, duet ? P_COL[sides.IndexOf(p)] : CREAM);
+                Pick(198, 26, 0);
+                Wide(s, cx - 72, 200, 144, 21, RUST, true, "FIGHT");
+                Text(s, !duet ? Tip("CLICK OR PRESS Z", "PRESS {OK}") : OnPad(first) ? Tip("", "PRESS {OK}") : first ? "PRESS D" : "PRESS RIGHT", cx, 228, DIM, 1, 'c');
             }
         }
 
@@ -824,18 +766,10 @@ namespace Arrowythm
                 Text(s, rank, 330, 72, col, 6, 'c');
                 if (record) Text(s, "NEW BEST!", 328, 134, AMBER, 1, 'c');
             }
-            if (admin)
+            if (st > 1)
             {
-                Text(s, "THIS WIN WAS NOT SAVED.", 240, 138, EMBER, 1, 'c');
-                Text(s, "YOUR HP IS " + (maxhp > 0 && !endless ? "SET TO " + maxhp : "INFINITE") + " IN OPTIONS.", 240, 149, CREAM, 1, 'c');
-            }
-            if (st > 1 && !admin)
-            {
-                int now = Rules.FlameOf(xp);
-                Text(s, was < Rules.MAX_FLAME ? "XP +" + gain : "XP MAX", 106, 140, TEAL);
-                Text(s, "FLAME LV " + now, 262, 140, CREAM, 1, 'r');
-                if (now > was) Text(s, t % 2 < 1 ? "LEVEL UP!" : "HP " + Rules.FlameHp(was) + " > " + Rules.FlameHp(now), 328, 145, TEAL, 1, 'c');
-                XpBar(s, 106, 150, 156);
+                Text(s, "HITS LEFT", 106, 140, TEAL); Text(s, me.hp + "/" + maxhp, 262, 140, CREAM, 1, 'r');
+                Bar(s, 106, 150, 156, 4, me.hp / (double)maxhp, EMBER);
             }
             Label(s, Words.FOES[Rules.MapOf(level).foe].name + ": " + Words.FOES[Rules.MapOf(level).foe].win, 240, 163);
             MenuBox(s, ResultItems, 172);
@@ -854,7 +788,7 @@ namespace Arrowythm
                 int x = 40 + i * 206;
                 Panel(s, x, 58, 194, 112, winner == i || winner < 0 ? P_COL[i] : DIM);
                 Text(s, "PLAYER " + (i + 1) + " - " + Holding(i), x + 14, 70, P_COL[i]);
-                var rows = new[] { ("FLAME", me.dead ? "OUT" : endless ? "ENDLESS" : me.hp.ToString()), ("SCORE", me.score.ToString()),
+                var rows = new[] { ("HITS LEFT", me.dead ? "OUT" : endless ? "ENDLESS" : me.hp.ToString()), ("SCORE", me.score.ToString()),
                     ("BLOCKED", F1(me.Accuracy) + "%"), ("PERFECT", me.perfect.ToString()), ("BEST COMBO", me.maxcombo.ToString()) };
                 foreach (var (j, (n, v)) in Each(rows)) { Text(s, n, x + 14, 88 + j * 15, DIM); Text(s, v, x + 180, 88 + j * 15, CREAM, 1, 'r'); }
                 Art.Hero(s, 90 + i * 300, 214, t, 0, !me.dead);

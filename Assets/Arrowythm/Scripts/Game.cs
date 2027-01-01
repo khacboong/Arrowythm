@@ -14,7 +14,7 @@ namespace Arrowythm
 
     public class Options
     {
-        public int music = 7, sfx = 7, offset = 0, hp = Rules.BASE_HP, terms = 0;      // terms: the version that was accepted
+        public int music = 7, sfx = 7, offset = 0, terms = 0;      // terms: the version that was accepted
         public bool songs = true, shake = true, tutor = false;
         public string mode = "normal";
     }
@@ -110,11 +110,11 @@ namespace Arrowythm
     /// <summary>What a player is doing between turns.</summary>
     public class Act
     {
-        public string step = "menu", msg = "";           // step: menu, target, strike, bag
+        public string step = "menu", msg = "";           // step: menu, target, strike
         public int sel, hit;
         public double t, power = -1;
         public double? stop;
-        public bool done, ate;
+        public bool done;
         public Foe foe;
     }
 
@@ -127,9 +127,7 @@ namespace Arrowythm
         public bool dead;
         public string cheer = "";
         public Act act;
-        public readonly Dictionary<string, int> bag;
-        public Player(int hp, Dictionary<string, int> bag) { this.hp = hp; hpShow = hp; this.bag = bag; }
-        public int Items => bag.Values.Sum();
+        public Player(int hp) { this.hp = hp; hpShow = hp; }
         public double Accuracy { get { int n = perfect + good + miss; return n > 0 ? 100.0 * (perfect + good) / n : 0; } }
     }
 
@@ -147,7 +145,7 @@ namespace Arrowythm
         {
             queue = arrows.OrderBy(a => a.t - a.travel).ToList();      // in the order they are fired
             live.Clear();
-            me.total += arrows.Where(a => !a.IsFood).Sum(a => 1 + a.bounces);
+            me.total += arrows.Sum(a => 1 + a.bounces);
         }
     }
 
@@ -167,10 +165,8 @@ namespace Arrowythm
 
         // progress
         public Dictionary<string, (int score, string rank)> best = new Dictionary<string, (int, string)>();
-        public int level = 1, xp;
+        public int level = 1;
         public HashSet<int> cleared = new HashSet<int>();
-        public Dictionary<string, int> bag = Rules.FOODS.ToDictionary(k => k, k => k == "apple" ? 1 : 0);      // a new game starts with one apple
-        int gain, was;
 
         // screens
         public string state = "title";
@@ -199,11 +195,10 @@ namespace Arrowythm
 
         // the battle
         public string mode = "normal", phase = "guard", special;
-        public int turn, form = 1, flame, maxhp;
+        public int turn, form = 1, maxhp;
         public List<Side> sides = new List<Side>(), players = new List<Side>();
         public List<Foe> foes = new List<Foe>();
-        public bool two, duet, admin, endless;
-        long luck;
+        public bool two, duet, endless;
         Difficulty d;
         double end, turnStart, turnEnd, wait, beat, aim, aimTo, overIn;
         Foe speaker;
@@ -260,19 +255,16 @@ namespace Arrowythm
                     var s = (Dictionary<string, object>)data["opts"];
                     var scores = ((Dictionary<string, object>)data["best"]).ToDictionary(p => p.Key, p => ((int)(double)((List<object>)p.Value)[0], (string)((List<object>)p.Value)[1]));
                     var maps = new HashSet<int>(((List<object>)data["cleared"]).Select(q => (int)(double)q).Where(n => n >= 1 && n <= Rules.MAX_LEVEL));
-                    var food = (Dictionary<string, object>)data["bag"];
-                    var stock = Rules.FOODS.ToDictionary(k => k, k => Max(0, Num(food, k, 0)));
 
                     opts.music = Max(0, Min(10, Num(s, "music", 7))); opts.sfx = Max(0, Min(10, Num(s, "sfx", 7)));
-                    opts.offset = Max(-200, Min(200, Num(s, "offset", 0))); opts.hp = Num(s, "hp", Rules.BASE_HP);
-                    if (!Rules.HP_CHOICES.Contains(opts.hp)) opts.hp = Rules.BASE_HP;
+                    opts.offset = Max(-200, Min(200, Num(s, "offset", 0)));
                     opts.songs = Yes(s, "songs", true); opts.shake = Yes(s, "shake", true); opts.tutor = Yes(s, "tutor", false);
                     opts.terms = Num(s, "terms", 0);
                     opts.mode = s.TryGetValue("mode", out var m) && MODES.Contains(m as string) ? (string)m : "normal";
-                    best = scores; cleared = maps; xp = Max(0, Num(data, "xp", 0));
+                    best = scores; cleared = maps;
                     ReadExtras(data);
                     before50 = data.TryGetValue("before50", out var early) ? early as Dictionary<string, object> : null;
-                    if (stock.Values.Sum() <= Rules.BAG_SIZE) bag = stock;
+                    beforeHits = data.TryGetValue("beforeHits", out var own) ? own as Dictionary<string, object> : data.ContainsKey("xp") ? new[] { "xp", "bag" }.Where(data.ContainsKey).ToDictionary(k => k, k => data[k]) : null;
                     level = Nearest(Max(1, Min(Rules.MAX_LEVEL, Num(data, "level", 1))));
                     if (!data.ContainsKey("maps")) FiftyToSix(data);
                     if (path != savePath) Save();
@@ -284,6 +276,7 @@ namespace Arrowythm
         }
 
         Dictionary<string, object> before50;             // everything won on the 50 maps there used to be; kept in the save, never shown
+        Dictionary<string, object> beforeHits;           // the same for XP and fruit, which the game used to have
 
         /// <summary>There used to be 50 maps, about ten to a song. The boss of each song stands for it now.</summary>
         void FiftyToSix(Dictionary<string, object> data)
@@ -312,13 +305,14 @@ namespace Arrowythm
                 ["opts"] = new Dictionary<string, object>
                 {
                     ["music"] = opts.music, ["sfx"] = opts.sfx, ["offset"] = opts.offset, ["songs"] = opts.songs, ["shake"] = opts.shake,
-                    ["tutor"] = opts.tutor, ["hp"] = opts.hp, ["mode"] = opts.mode, ["terms"] = opts.terms,
+                    ["tutor"] = opts.tutor, ["mode"] = opts.mode, ["terms"] = opts.terms,
                 },
                 ["best"] = best.ToDictionary(p => p.Key, p => (object)new object[] { p.Value.score, p.Value.rank }),
-                ["level"] = level, ["xp"] = xp, ["cleared"] = cleared.OrderBy(n => n).ToArray(), ["bag"] = bag,
+                ["level"] = level, ["cleared"] = cleared.OrderBy(n => n).ToArray(),
             };
             data["maps"] = Rules.MAX_LEVEL;
             if (before50 != null) data["before50"] = before50;
+            if (beforeHits != null) data["beforeHits"] = beforeHits;
             WriteExtras(data);
             try
             {
@@ -335,16 +329,6 @@ namespace Arrowythm
         bool Playable(int n) => n >= 1 && n <= Rules.MAX_LEVEL;
         int Nearest(int n) { while (!Playable(n)) n--; return n; }
 
-        /// <summary>XP for the map just cleared.</summary>
-        void Reward()
-        {
-            was = Rules.FlameOf(xp);
-            gain = admin ? 0 : Rules.MapXp(level, cleared.Contains(level));
-            if (admin) return;
-            xp = Min(xp + gain, Rules.FlameNeed(Rules.MAX_FLAME));
-            cleared.Add(level);
-        }
-
         public void Go(string next)
         {
             if (next == "levels" && custom != null) { LeaveCustom(); return; }
@@ -354,7 +338,7 @@ namespace Arrowythm
             if (next == "title") note = "";
             state = next; sel = 0; st = 0; typed = 0; wipe = 1; page = 0;
             if (next == "terms") { scroll = 0; roll = 0; sel = -1; }
-            if (next == "terms" || next == "title" || next == "levels" || next == "help" || next == "options" || next == "admin" || next == "icon" || next == "awards" || next == "arrows" || next == "profile" || next == "create" || next != "edit" && next != "form" && OnlineState(next)) snd.Menu();
+            if (next == "terms" || next == "title" || next == "levels" || next == "help" || next == "options" || next == "icon" || next == "awards" || next == "arrows" || next == "profile" || next == "create" || next != "edit" && next != "form" && OnlineState(next)) snd.Menu();
             if (next == "title") sel = home;
             if (next == "levels") sel = level - 1;
         }
@@ -460,7 +444,6 @@ namespace Arrowythm
                 case "beat": KeyBeat(k); break;
                 case "create": KeyCreate(k); break;
                 case "options": KeyOptions(k); break;
-                case "admin": KeyAdmin(k); break;
                 case "talk": KeyTalk(k); break;
                 case "loading": if (IsBack(k)) { waiting = null; Go("levels"); } break;
                 case "play": KeyPlay(k); break;
@@ -582,26 +565,6 @@ namespace Arrowythm
             int d = Way(k);
             if (d == LEFT || d == RIGHT) { sel = Mod(sel + (d == RIGHT ? 1 : -1), HELP_PAGES); snd.Play("move"); }
             else if (IsOk(k) || IsBack(k)) { snd.Play("back"); Go("title"); }
-        }
-
-        void KeyAdmin(Key k)
-        {
-            if (Back(k)) return;
-            int d = Way(k), n = Rules.HP_CHOICES.Length;
-            if (d >= 0)
-            {
-                sel = Mod(sel + (d == LEFT ? -1 : d == RIGHT ? 1 : d == UP ? -4 : 4), n);
-                snd.Play("move");
-            }
-            else if (IsOk(k))
-            {
-                snd.Play("ok");
-                Go("title");
-                return;
-            }
-            opts.hp = Rules.HP_CHOICES[sel];
-            level = Nearest(level);
-            Save();
         }
 
         void KeyOptions(Key k)
@@ -747,20 +710,14 @@ namespace Arrowythm
 
         void ResetRun()
         {
-            int hp = tutorial || custom != null ? Rules.BASE_HP : opts.hp;
             mode = tutorial || custom != null && opts.mode == "duet" ? "normal" : opts.mode;
-            endless = tutorial || hp == 0;
-            admin = !tutorial && custom == null && (hp != Rules.BASE_HP);
-            flame = Rules.FlameOf(xp);
-            maxhp = tutorial || custom != null ? Rules.BASE_HP : hp == Rules.BASE_HP || hp == 0 ? Rules.FlameHp(flame) : hp;
-            if (custom != null && !Duelling) { d.damage = Rules.BASE_HP; maxhp = Rules.BASE_HP * custom.hits; }      // so that a level puts the light out after exactly as many misses as it says
+            endless = tutorial;
+            maxhp = custom == null ? Rules.HITS : Duelling ? Rules.HIT : Rules.HIT * custom.hits;
+            if (custom != null && !Duelling) d.damage = Rules.HIT;      // so that a level puts the light out after exactly as many misses as it says
             duet = mode == "duet";
             two = !tutorial && custom == null && !duet && Words.PAIRS.ContainsKey(Rules.MapOf(level).foe);      // one player, two lanterns: only on maps with two foes
-            luck = luckyDip.Next(1 << 30);
-            // everyone eats from the one saved bag; practice and admin runs only borrow a copy
-            var food = tutorial || admin || custom != null ? new Dictionary<string, int>(bag) : bag;
-            var me = new Player(maxhp, food);
-            sides = two || duet ? new List<Side> { new Side(120, me), new Side(360, two ? me : new Player(maxhp, food)) } : new List<Side> { new Side(CX, me) };
+            var me = new Player(maxhp);
+            sides = two || duet ? new List<Side> { new Side(120, me), new Side(360, two ? me : new Player(maxhp)) } : new List<Side> { new Side(CX, me) };
             players = duet ? sides : sides.GetRange(0, 1);
             phase = "guard"; turn = 0; form = 1; special = null;
             turnStart = turnEnd = wait = 0;
@@ -837,9 +794,7 @@ namespace Arrowythm
             else if (IsBack(k)) Go("levels");
         }
 
-        const string REAL_HP = "RETRY, NORMAL HP";
-        string[] ResultItems => new[] { custom == null && Playable(level + 1) ? "NEXT MAP" : null, "PLAY AGAIN", custom == null && admin ? REAL_HP : null, "MAPS" }.Where(q => q != null).ToArray();
-        void NormalHp() { opts.hp = Rules.BASE_HP; Save(); }
+        string[] ResultItems => new[] { custom == null && Playable(level + 1) ? "NEXT MAP" : null, "PLAY AGAIN", "MAPS" }.Where(q => q != null).ToArray();
 
         void KeyResult(Key k)
         {
@@ -850,7 +805,6 @@ namespace Arrowythm
                 {
                     case "NEXT MAP": Begin(level + 1); break;
                     case "MAPS": Go("levels"); break;
-                    case REAL_HP: NormalHp(); StartLevel(); break;
                     default: StartLevel(); break;
                 }
             else if (IsBack(k)) Go("levels");
@@ -941,7 +895,7 @@ namespace Arrowythm
             for (int i = 0; i < sides.Count; i++)        // the same arrows for both players, so a duet is fair
             {
                 sides[i].me.act = null;
-                var arrows = Charts.BuildTurn(level, song, now, turnEnd, turn - 1, boost, luck, special, two || lane >= 0);
+                var arrows = Charts.BuildTurn(level, song, now, turnEnd, turn - 1, boost, special, two || lane >= 0);
                 int own = lane >= 0 ? lane : i;
                 sides[i].Give(two || lane >= 0 ? arrows.Where(a => a.lane == own).ToList() : arrows);
             }
@@ -985,39 +939,22 @@ namespace Arrowythm
             if (a.done) return;
             if (a.step == "strike") { if (a.t > 0.15 && (yes || duet)) Land(p); return; }
             var alive = foes.Where(f => f.Alive).ToList();
-            int n = a.step == "menu" ? 2 : a.step == "target" ? alive.Count : Rules.FOODS.Length;
+            int n = a.step == "menu" ? 1 : alive.Count;
+            void Aim_(Foe f) { a.step = "strike"; a.foe = f; a.t = 0; }
             if (yes && a.step == "menu")
             {
-                if (a.sel == 1 && p.me.Items == 0) { snd.Play("back"); return; }
-                a.step = a.sel == 1 ? "bag" : "target"; a.sel = 0;
-                if (a.step == "bag") a.sel = Array.FindIndex(Rules.FOODS, f => p.me.bag[f] > 0);
+                if (alive.Count == 1) Aim_(alive[0]); else { a.step = "target"; a.sel = 0; }
                 snd.Play("ok");
             }
-            else if (yes && a.step == "target") { a.step = "strike"; a.foe = alive[a.sel]; a.t = 0; snd.Play("ok"); }
-            else if (yes) Eat(p, Rules.FOODS[a.sel]);
-            else if (no && a.step != "menu") { a.sel = a.step == "bag" ? 1 : 0; a.step = "menu"; snd.Play("back"); }
+            else if (yes) { Aim_(alive[a.sel]); snd.Play("ok"); }
+            else if (no && a.step != "menu") { a.sel = 0; a.step = "menu"; snd.Play("back"); }
             else if (no && !duet) PauseGame();
-            else if (d == UP || d == DOWN || d >= 0 && !duet) { a.sel = Mod(a.sel + (d == DOWN || d == RIGHT ? 1 : -1), n); snd.Play("move"); }
+            else if (n > 1 && (d == UP || d == DOWN || d >= 0 && !duet)) { a.sel = Mod(a.sel + (d == DOWN || d == RIGHT ? 1 : -1), n); snd.Play("move"); }
         }
 
         /// <summary>The key that says yes or no for whoever a panel belongs to.</summary>
         Key Yes(Side p) => !duet ? Key.Z : p == sides[0] ? Key.D : Key.Right;
         Key No(Side p) => !duet ? Key.X : p == sides[0] ? Key.A : Key.Left;
-
-        void Eat(Side p, string food)
-        {
-            var me = p.me;
-            if (me.bag[food] == 0) { snd.Play("back"); return; }
-            me.bag[food]--;
-            if (Counts) Add("eaten");
-            Save();
-            int heal = Rules.FOOD[food].hp > 0 ? Rules.FOOD[food].hp : maxhp, got = Min(maxhp, me.hp + heal) - me.hp;
-            me.hp += got;
-            me.act.done = me.act.ate = true;
-            me.act.msg = got > 0 ? Rules.FOOD[food].name + ": +" + got + " HP" : "TASTY! HP WAS FULL.";
-            snd.Play("heal");
-            Burst(p.cx, CY, TEAL, 14, 80);
-        }
 
         /// <summary>Where the spark is on the diagonal, 0 to 1. It sweeps up and back, three times in all.</summary>
         (double at, bool over) Spark(Act a)
@@ -1031,7 +968,8 @@ namespace Arrowythm
             var a = p.me.act;
             double u = Spark(a).at, off = Abs(u - 0.5) * 2, k = off < 0.09 ? 1 : Lerp(0.95, 0.25, off);
             int cap = (int)Ceiling(a.foe.max / (double)Rules.MIN_HITS / players.Count);
-            a.hit = Min(cap, Max(1, (int)Round(Rules.AttackPower(flame) * k * (1 + Rules.ComboPower(p.me.combo)))));
+            a.hit = Min(Min(cap, Rules.STRIKE), Max(1, (int)Round(Rules.STRIKE * k * (1 + Rules.ComboPower(p.me.combo)))));
+            if (k == 1 && Counts) Add("centres");
             a.done = true; a.power = k; a.stop = u;
             a.msg = (k == 1 ? "DEAD CENTRE!" : k > 0.7 ? "SOLID" : "WEAK") + "  " + a.hit + " DAMAGE";
             snd.Play(k == 1 ? "perfect" : "block");
@@ -1128,8 +1066,7 @@ namespace Arrowythm
             int count = Pick(new[] { 1, 2, 2, 3 });
             var pools = new List<string[]>();
             double power = players.Max(p => p.me.act.power);
-            if (players.Any(p => p.me.act.ate) && power < 0) pools.Add(Words_("ate"));
-            else if (power == 1) pools.Add(Words_("strong"));
+            if (power == 1) pools.Add(Words_("strong"));
             else if (power >= 0 && power < 0.55) pools.Add(Words_("weak"));
             if (speaker.hp < speaker.max * 0.3) pools.Add(Words_("losing"));
             else if (sides.Min(p => p.me.hp) < maxhp * 0.3 && !endless) pools.Add(Words_("you_low"));
@@ -1247,28 +1184,11 @@ namespace Arrowythm
             p.flash = 1;
             if (a.bounces > 0) { a.Bounce(); a.state = "fly"; }
             if (tutorial) { count++; tip = a.sharp ? "GREAT! RIGHT ON THE BEAT." : "BLOCKED!"; }
-            if (a.IsFood)
-            {
-                var food = Rules.FOOD[a.kind];
-                if (me.Items < Rules.BAG_SIZE)
-                {
-                    me.bag[a.kind]++;
-                    Save();
-                    Say("+1 " + food.name, CY + 40, TEAL, 0.9, p.cx);
-                }
-                else                                     // no room left: eat it on the spot
-                {
-                    me.hp = Min(maxhp, me.hp + (food.hp > 0 ? food.hp * (custom != null ? maxhp / Rules.BASE_HP : 1) : maxhp));
-                    Say("BAG FULL: ATE " + food.name, CY + 40, TEAL, 0.9, p.cx);
-                }
-                snd.Play("heal");
-                return;
-            }
-            int heal = (goodbye ? Max(4, maxhp / 8) : 0) + (me.combo % 20 == 0 ? Max(2, maxhp / 20) : 0);
+            int heal = custom != null ? me.combo % 20 == 0 ? Max(2, maxhp / 20) : 0 : goodbye || me.combo % Rules.HIT_BACK == 0 ? 1 : 0;
             if (heal == 0 || me.hp >= maxhp && !goodbye) return;
             me.hp = Min(maxhp, me.hp + heal);
             snd.Play("heal");
-            Say(custom != null ? "+FLAME" : "+" + heal + " FLAME", CY + 40, TEAL, 0.7, p.cx);
+            Say(custom != null ? "+FLAME" : "+1 HIT", CY + 40, TEAL, 0.7, p.cx);
         }
 
         void Struck(Side p, Arrow a, bool brushed = false)
@@ -1277,10 +1197,9 @@ namespace Arrowythm
             string why = !brushed ? "MISS" : p.shield.Off(a.need) <= Shield.HALF ? "TOO LATE! AIM SOONER" : "TOO FAST! HOLD IT THERE";
             var me = p.me;
             a.state = "done";
-            if (goodbye || a.IsFood)                     // a missed gift, not a hit
+            if (goodbye)                     // a missed gift, not a hit
             {
                 Say("TOO QUICK", CY - 48, DIM, 0.5, p.cx);
-                if (tutorial) tip = Words.OOPS["food"];
                 return;
             }
             if (me.safe > 0) { Say("SAFE", CY - 48, TEAL, 0.4, p.cx); return; }      // still blinking from the last hit: this one passes through
@@ -1308,9 +1227,10 @@ namespace Arrowythm
             var me = sides[0].me;
             double acc = me.Accuracy, sharp = me.perfect / (double)Max(1, me.total);
             rank = acc >= 99.5 && sharp > 0.5 ? "S" : acc >= 97 ? "A" : acc >= 90 ? "B" : acc >= 80 ? "C" : "D";
-            record = !admin && (!best.TryGetValue(BestKey(level), out var old) || me.score > old.score);
+            record = !best.TryGetValue(BestKey(level), out var old) || me.score > old.score;
             if (record) best[BestKey(level)] = (me.score, rank);
-            Reward();
+            cleared.Add(level);
+            stats["hitsleft"] = Max(Stat("hitsleft"), me.hp);
             EndRun(true);
             CheckAdvancements();
             Save();
@@ -1323,13 +1243,13 @@ namespace Arrowythm
             snd.Play("win");
         }
 
-        /// <summary>Last flame standing wins; then more HP; then the higher score.</summary>
+        /// <summary>Last flame standing wins; then more hits left; then the higher score.</summary>
         void FinishDuet()
         {
             Player a = sides[0].me, b = sides[1].me;
             if (a.dead != b.dead) { winner = a.dead ? 1 : 0; why = "THE OTHER LIGHT WENT OUT"; }
-            else if (a.hp != b.hp) { winner = a.hp > b.hp ? 0 : 1; why = "MORE FLAME LEFT AT THE END"; }
-            else if (a.score != b.score) { winner = a.score > b.score ? 0 : 1; why = "SAME FLAME, HIGHER SCORE"; }
+            else if (a.hp != b.hp) { winner = a.hp > b.hp ? 0 : 1; why = "MORE HITS LEFT AT THE END"; }
+            else if (a.score != b.score) { winner = a.score > b.score ? 0 : 1; why = "SAME HITS LEFT, HIGHER SCORE"; }
             else { winner = -1; why = "EXACTLY EVEN. HOW?!"; }
             Go("duel");
             snd.Play("win");

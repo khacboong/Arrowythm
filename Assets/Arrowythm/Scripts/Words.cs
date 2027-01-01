@@ -78,7 +78,7 @@ namespace Arrowythm
             new FoeInfo("VANE", "THE WEATHERVANE", "A COPPER SPIRIT ON THE TALLEST ROOF. IT POINTS, AND ARROWS FOLLOW. WHITE ARROWS ONLY.", new[] { "OH. A LITTLE FLAME, ON MY ROOF? I ONLY POINT WHERE THE WIND GOES. HOLD STILL." }, "HM. THE WIND LIKES YOU."),
             new FoeInfo("DRIP", "THE RAIN BUCKET", "IT CATCHES EVERY LEAK IN TOWN AND NEVER COMPLAINS. NEW: YELLOW ARROWS SWING A QUARTER TURN CLOCKWISE.", new[] { "PLIP. FIRE NEAR THE BUCKET? PLOP. THAT IS MY WHOLE JOB, YOU KNOW." }, "PLIP... FINE. STAY DRY."),
             new FoeInfo("SOOT", "THE CHIMNEY GHOST", "MADE OF OLD SMOKE AND OLDER GRUDGES. WHITE AND YELLOW ARROWS NOW TAKE TURNS.", new[] { "FLAMES USED TO LIVE BELOW ME. THEY ALL LEFT. DO NOT LOOK AT ME." }, "YOU COULD VISIT. SOMETIMES."),
-            new FoeInfo("LINEN", "THE LOST BEDSHEET", "BLEW OFF A WASHING LINE NINE YEARS AGO AND LOVED IT. WATCH FOR FRUIT IN THE WIND. CATCH IT!", new[] { "WHEEE! OH! ARE YOU THE SUN? I AM NOT READY TO BE DRY!" }, "WARM! YOU ARE SO WARM!"),
+            new FoeInfo("LINEN", "THE LOST BEDSHEET", "BLEW OFF A WASHING LINE NINE YEARS AGO AND LOVED IT. IT NEVER CAME BACK DOWN.", new[] { "WHEEE! OH! ARE YOU THE SUN? I AM NOT READY TO BE DRY!" }, "WARM! YOU ARE SO WARM!"),
             new FoeInfo("TICK", "THE LATE CLOCK", "ALWAYS FOUR MINUTES BEHIND AND FURIOUS ABOUT IT. NEW: CURVED ARROWS. HOLD TWO KEYS FOR CORNERS.", new[] { "YOU ARE EARLY. OR I AM LATE. EITHER WAY IT IS YOUR FAULT." }, "TIME WELL SPENT. DO NOT TELL."),
             new FoeInfo("KITE", "THE RUNAWAY", "SNAPPED ITS OWN STRING TO SEE THE SEA. NEW: GREEN ARROWS HAVE A TAIL. HOLD UNTIL IT ENDS.", new[] { "HOLD ON TIGHT! THAT IS WHAT THEY ALWAYS TOLD ME. NOW YOU TRY." }, "YOU HELD ON. I NEVER COULD."),
             new FoeInfo("BROLLY", "THE UPSIDE UMBRELLA", "TURNED INSIDE OUT IN A STORM AND NOW THINKS IT IS A BAT.", new[] { "SKREEE! I AM A TERRIFYING CREATURE OF THE NIGHT! ...ARE YOU SCARED YET?" }, "A LITTLE SCARED? PLEASE?"),
@@ -275,13 +275,6 @@ namespace Arrowythm
                 "LUCKY. THAT WAS LUCKY. SAY IT WAS LUCKY.",
                 "WHO TAUGHT YOU THAT?!",
             },
-            ["ate"] = new[]
-            {
-                "SNACK BREAK? DURING MY TURN?!",
-                "DID YOU BRING ENOUGH FOR EVERYONE?",
-                "CHEW WITH YOUR MOUTH CLOSED.",
-                "THAT WAS MY FRUIT. I THREW IT, BUT STILL.",
-            },
             ["losing"] = new[]
             {
                 "THIS IS PART OF MY PLAN. IT IS A LONG PLAN.",
@@ -292,7 +285,7 @@ namespace Arrowythm
             ["you_low"] = new[]
             {
                 "YOU ARE FLICKERING. JUST SAYING.",
-                "EAT SOMETHING, YOU LOOK TERRIBLE.",
+                "SIT DOWN FOR A MOMENT, YOU LOOK TERRIBLE.",
                 "ONE MORE LITTLE PUFF OUGHT TO DO IT.",
                 "SHOULD I CALL SOMEBODY? NO? OKAY.",
             },
@@ -333,11 +326,6 @@ namespace Arrowythm
             {
                 "OH. YES. I REMEMBER BEING USEFUL.",
                 "GOOD. THAT WAS GOOD. AGAIN.",
-            },
-            ["ate_soft"] = new[]
-            {
-                "THAT IS RIGHT. EAT. YOU LOOK THIN.",
-                "THERE WAS ALWAYS FRUIT ON THE TABLE HERE.",
             },
             ["losing_soft"] = new[]
             {
@@ -427,7 +415,6 @@ namespace Arrowythm
             ("SLIDER", "RARE. BLOCK IT, THEN FOLLOW THE BALL ROUND THE RING.", new[] { "slider" }, 3, 6),
             ("DOUBLE", "RARE. IT BOUNCES OFF AND COMES BACK TO THE SAME SIDE. STAY THERE.", new[] { "double" }, 4, 4),
             ("U-TURN", "RARE. IT SWINGS HALFWAY ROUND. BLOCK THE OPPOSITE SIDE.", new[] { "uturn" }, 3, 4),
-            ("FRUIT", "BLOCK FRUIT TO PUT IT IN YOUR BAG. IT NEVER HURTS. EAT IT BETWEEN TURNS TO HEAL.", new[] { "apple", "scotch", "cone" }, 3, 2),
         };
 
         public static readonly Dictionary<string, string> OOPS = new Dictionary<string, string>
@@ -436,7 +423,6 @@ namespace Arrowythm
             ["yellow"] = "OOPS! ONE SIDE FURTHER, CLOCKWISE.",
             ["curved"] = "OOPS! THAT WAS A CORNER. HOLD TWO KEYS.",
             ["green"] = "OOPS! HOLD UNTIL THE TAIL ENDS.",
-            ["food"] = "TOO QUICK! NO HARM DONE.",
             ["blue"] = "OOPS! IT WAITS, THEN RUSHES.",
             ["stepper"] = "OOPS! IT LANDS ON THE FOURTH STEP.",
             ["slider"] = "OOPS! KEEP THE SHIELD ON THE BALL.",

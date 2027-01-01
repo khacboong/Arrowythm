@@ -123,15 +123,7 @@ namespace Arrowythm
             Panel(s, 62, 229, 150, 20, TEAL);
             Text(s, "MODE: " + ModeName, 137, 236, TEAL, 1, 'c');
             Hot(62, 229, 150, 20, Key.Tab);
-            if (!both && opts.hp != Rules.BASE_HP)
-            {
-                Panel(s, 218, 229, 200, 20, EMBER);
-                Text(s, "WINS DON'T SAVE! CLICK TO FIX", 318, 236, Over(218, 229, 200, 20) ? CREAM : (255, 140, 110), 1, 'c');
-                Hot(218, 229, 200, 20, () => { NormalHp(); snd.Play("ok"); });
-                Text(s, "YOUR HP IS " + (opts.hp > 0 ? opts.hp.ToString() : "INFINITE") + " IN OPTIONS. MAPS ONLY COUNT WITH NORMAL HP.", 240, 256, EMBER, 1, 'c');
-                return;
-            }
-            Text(s, both ? Holding(0) + " VS " + Holding(1) : "XP +" + Rules.MapXp(n, cleared.Contains(n)), 418, 236, AMBER, 1, 'r');
+            Text(s, both ? Holding(0) + " VS " + Holding(1) : "YOU: " + Hits(Rules.HITS), 418, 236, AMBER, 1, 'r');
             Text(s, "FOE HP " + string.Join(" + ", Rules.FoeIds(n).Select(_ => Rules.FoeShare(n))), 228, 236, CREAM);
             Text(s, Tip("CLICK THE CARD OR PRESS Z TO PLAY   TAB CHANGES MODE", "{OK} PLAY   {SELECT} CHANGE MODE   {BACK} BACK"), 240, 256, DIM, 1, 'c');
         }

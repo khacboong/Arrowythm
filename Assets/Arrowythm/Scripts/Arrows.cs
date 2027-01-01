@@ -77,7 +77,6 @@ namespace Arrowythm
 
         /// <summary>1 if it turns clockwise as it flies, -1 if counter-clockwise.</summary>
         public int Way => kind == "curved" ? -spin : spin;
-        public bool IsFood => Rules.FOOD.ContainsKey(kind);
 
         public V Pos(double now, double cx = CX, double cy = CY, double k = 1)
         {
@@ -130,7 +129,7 @@ namespace Arrowythm
         {
             if (kind == "white") return Charts.FASTEST;
             if (Rules.IsRare(kind)) return travel;       // these need their whole dance
-            return Max(kind == "yellow" || IsFood ? 1.0 : 0.6, b * 0.8);
+            return Max(kind == "yellow" ? 1.0 : 0.6, b * 0.8);
         }
     }
 
@@ -189,7 +188,7 @@ namespace Arrowythm
                     while (each < 0.75) each += pause;   // slow enough to follow
                     return new Arrow(t, kind, side, Max(1.0, tr), hold: each * far, sweep: round * far * PI / 2);
             }
-            return new Arrow(t, kind, side, Rules.FOOD.ContainsKey(kind) ? Max(1.2, tr) : tr);
+            return new Arrow(t, kind, side, tr);
         }
 
         /// <summary>Gives the arrows of one turn their speeds.</summary>
@@ -262,14 +261,13 @@ namespace Arrowythm
             return o;
         }
 
-        /// <summary>All arrows for one turn. The style is scripted; fruit is luck.</summary>
-        public static List<Arrow> BuildTurn(int level, BeatMap song, double start, double end, int turn, double boost = 0, long luck = 0, string special = null, bool two = false)
+        /// <summary>All arrows for one turn. The style is scripted.</summary>
+        public static List<Arrow> BuildTurn(int level, BeatMap song, double start, double end, int turn, double boost = 0, string special = null, bool two = false)
         {
             int skill = Rules.MapOf(level).skill;
             var d = Rules.DifficultyOf(skill, boost);
             if (two) { d.rate *= Rules.PAIR_SLOW; d.gap = Max(0.45, d.gap); d.travel *= 1.3; }      // one beat shared between two lanterns
             var rnd = new PyRandom(level * 1000 + turn);
-            var dice = new PyRandom(luck * 97 + turn);
             double beat = song.Beat, first = start + 1.15, last = end - 0.15;
             if (special == "FAREWELL")                   // she stops fighting, and gives you her light
             {
@@ -292,7 +290,6 @@ namespace Arrowythm
                 arrows = StyleArrows(level, song, first, last, StyleFor(level, turn), d, beat, rnd, turn, two);
                 foreach (var a in arrows) if (!Rules.IsRare(a.kind)) speeds.Apply(a);
             }
-            AddFruit(ref arrows, level, two ? 0.45 : Rules.MinGap(skill), song.offset, first, last, beat, dice, two);
             for (int i = 0; i < arrows.Count; i++)       // nothing may be fired before the turn starts
             {
                 var a = arrows[i];
@@ -370,28 +367,6 @@ namespace Arrowythm
                 }
                 if (two) for (int k = made; k < arrows.Count; k++) arrows[k].lane = n % 2;      // a whole burst always goes to one lantern
             }
-        }
-
-        /// <summary>At most one fruit a turn: a random beat and a random side, new on every run.</summary>
-        static void AddFruit(ref List<Arrow> arrows, int level, double gap, double off, double first, double last, double beat, PyRandom dice, bool two)
-        {
-            if (dice.Value() > Rules.FOOD_CHANCE) return;
-            var all = arrows;
-            var beats = new List<double>();
-            for (int k = (int)Ceiling((first + 0.2 - off) / beat); k <= (int)((last - off) / beat); k++) beats.Add(off + k * beat);
-            var free = beats.Where(q => all.All(a => q <= a.t - gap || q >= a.t + a.Tail + gap));
-            // white arrows that land on a full beat can also turn into the fruit
-            var swap = all.Where(a => a.kind == "white" && a.t > first + 0.2 && beats.Any(q => Abs(a.t - q) < 0.006)
-                && all.All(b => b == a || Abs(b.t - a.t) >= gap - 0.005)).ToList();
-            var spots = free.Concat(swap.Select(a => a.t)).ToList();
-            if (spots.Count == 0) return;
-            double t = dice.Pick(spots);
-            int lane = two ? dice.Range(2) : 0;
-            var gone = swap.FirstOrDefault(a => a.t == t);
-            if (gone != null) arrows.Remove(gone);
-            string food = dice.Weighted(Rules.FOODS.Where(k => level >= Rules.FOOD[k].from).ToArray(), k => Rules.FOOD[k].weight);
-            arrows.Add(new Arrow(t, food, dice.Pick(CROSS), 1.6) { lane = lane });
-            arrows = arrows.OrderBy(a => a.t).ToList();
         }
     }
 }

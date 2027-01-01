@@ -19,7 +19,7 @@ namespace Arrowythm
 
         public int Stat(string k) => stats.TryGetValue(k, out var v) ? v : 0;
         void Add(string k, int n = 1) => stats[k] = (int)Min(int.MaxValue, (long)Stat(k) + n);
-        bool Counts => !tutorial && !admin && custom == null;
+        bool Counts => !tutorial && custom == null;
 
         public bool Owns(bool look, int i) { var a = Icons.For(look, i); return a == null || earned.Contains(a.id); }
         public int Percent(int n) => percents.TryGetValue(BestKey(n), out var p) ? p : best.ContainsKey(BestKey(n)) ? 100 : 0;
@@ -67,14 +67,14 @@ namespace Arrowythm
             if (a.kind == "slider") Add("sliders");
             if (a.kind == "double") Add("doubles");
             if (a.kind == "uturn") Add("uturns");
-            if (!a.IsFood) met.Add(a.kind);
+            met.Add(a.kind);
         }
 
         /// <summary>How much of the fight is won: the foe's lost HP, and the part of the next strike this turn has earned.</summary>
         int Percent(double now)
         {
             double all = foes.Sum(f => f.max) + fallen, left = foes.Sum(f => f.hp);
-            double cap = Ceiling(foes[0].max / (double)Rules.MIN_HITS), next = Min(cap, Rules.AttackPower(flame)) * players.Count;
+            double cap = Ceiling(foes[0].max / (double)Rules.MIN_HITS), next = Min(cap, Rules.STRIKE) * players.Count;
             double soon = phase == "guard" ? next * Progress(now) : phase == "command" ? next : 0;
             return Max(0, Min(99, (int)(100 * (all - left + Min(left, soon)) / all)));
         }

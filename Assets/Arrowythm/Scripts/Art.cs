@@ -1,4 +1,4 @@
-// The hero, the shield, the arrows, the fruit, and the tools the foes are drawn with.
+// The hero, the shield, the arrows, and the tools the foes are drawn with.
 using System.Collections.Generic;
 using System.Linq;
 using static System.Math;
@@ -179,43 +179,6 @@ namespace Arrowythm
             }
         }
 
-        public static void Food(Surf dst, double fx, double fy, string kind)
-        {
-            int x = (int)Round(fx), y = (int)Round(fy);
-            if (kind == "apple" || kind == "golden")
-            {
-                bool red = kind == "apple";
-                Col c = red ? (222, 60, 66) : (250, 200, 60), hi = red ? (255, 160, 150) : (255, 250, 200);
-                dst.Circle(INK, x, y + 1, 7);
-                dst.Circle(c, x - 2, y + 1, 4);
-                dst.Circle(c, x + 2, y + 1, 4);
-                dst.Fill(c, x - 3, y, 6, 5);
-                dst.Fill(hi, x - 4, y - 1, 2, 2);
-                dst.Fill((110, 70, 50), x, y - 6, 1, 4);
-                dst.Fill((110, 200, 110), x + 1, y - 6, 3, 2);
-            }
-            else if (kind == "scotch")
-            {
-                dst.Circle(INK, x, y, 6);
-                foreach (int q in new[] { -1, 1 })
-                {
-                    dst.Poly(INK, new PL { { x + q * 3, y }, { x + q * 11, y - 5 }, { x + q * 11, y + 5 } });
-                    dst.Poly((255, 226, 150), new PL { { x + q * 4, y }, { x + q * 9, y - 3 }, { x + q * 9, y + 3 } });
-                }
-                dst.Circle((232, 146, 50), x, y, 5);
-                dst.Fill((255, 226, 150), x - 2, y - 3, 2, 2);
-            }
-            else
-            {
-                dst.Poly(INK, new PL { { x - 6, y - 1 }, { x + 6, y - 1 }, { x, y + 11 } });
-                dst.Poly((214, 156, 92), new PL { { x - 4, y }, { x + 4, y }, { x, y + 8 } });
-                dst.Circle(INK, x, y - 3, 6);
-                dst.Circle((255, 190, 214), x, y - 3, 5);
-                dst.Fill((255, 240, 246), x - 2, y - 6, 2, 2);
-                dst.Fill((222, 60, 66), x + 1, y - 9, 2, 2);
-            }
-        }
-
         static PL Whole(PL p) { var o = new PL(); foreach (var (a, b) in p) o.Add(Round(a), Round(b)); return o; }
 
         /// <summary>way: 1 if it is turning clockwise, -1 if not. A curved arrow has a picture for each.</summary>
@@ -223,14 +186,6 @@ namespace Arrowythm
         {
             var (light, dark) = A_COL[kind];
             double ca = Cos(ang), sa = Sin(ang);
-            if (Rules.FOOD.ContainsKey(kind))            // a fruit on a stick with feathers
-            {
-                foreach (var (w, c) in new (int, Col)[] { (5, INK), (2, dark) }) dst.Line(c, (int)(x - ca * 20 * k), (int)(y - sa * 20 * k), (int)x, (int)y, w);
-                foreach (int q in new[] { -1, 1 })
-                    dst.Line(light, (int)(x - ca * 17), (int)(y - sa * 17), (int)(x - ca * 21 - sa * q * 4), (int)(y - sa * 21 + ca * q * 4));
-                Food(dst, x - ca * 4, y - sa * 4, kind);
-                return;
-            }
             V P(double u, double v) => new V(x + (u * ca - v * sa) * k, y + (u * sa + v * ca) * k);
             double bend = kind == "curved" ? 3.4 * way : 0;
             var shaft = new PL { P(-15, bend * 1.6), P(-8, 0), P(-3, -bend * 0.3) };

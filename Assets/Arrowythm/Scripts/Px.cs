@@ -201,7 +201,7 @@ namespace Arrowythm
             VERD = (92, 166, 144), VERD_D = (44, 88, 98);
         public static readonly Col DARK = (50, 44, 74), FADED = (104, 98, 136), WARN = (255, 90, 90);
 
-        /// <summary>Light and dark colour of every arrow and fruit.</summary>
+        /// <summary>Light and dark colour of every arrow.</summary>
         public static readonly Dictionary<string, (Col light, Col dark)> A_COL = new Dictionary<string, (Col, Col)>
         {
             ["white"] = ((244, 244, 252), (150, 156, 190)), ["yellow"] = ((255, 220, 72), (190, 118, 30)),
@@ -209,8 +209,6 @@ namespace Arrowythm
             ["green"] = ((128, 236, 120), (34, 124, 74)), ["slider"] = ((70, 236, 255), (20, 120, 170)),
             ["double"] = ((255, 150, 160), (190, 60, 84)), ["stepper"] = ((176, 250, 214), (24, 128, 112)),
             ["uturn"] = ((255, 150, 60), (120, 50, 150)),
-            ["apple"] = ((236, 84, 84), (120, 150, 80)), ["scotch"] = ((240, 170, 70), (170, 96, 40)),
-            ["cone"] = ((255, 190, 214), (196, 140, 84)), ["golden"] = ((255, 226, 96), (214, 150, 40)),
         };
         public static readonly Col[] P_COL = { AMBER, (120, 200, 255) };      // duet player colours
 

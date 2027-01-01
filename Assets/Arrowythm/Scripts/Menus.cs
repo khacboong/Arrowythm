@@ -40,16 +40,6 @@ namespace Arrowythm
 
         void KeyTitle(Key k)
         {
-            code += k == Key.A ? "a" : k == Key.D ? "d" : k == Key.M ? "m" : k == Key.I ? "i" : k == Key.N ? "n" : " ";
-            if (code.EndsWith("admin"))                  // typed on the title screen
-            {
-                code = "";
-                snd.Play("heal");
-                Go("admin");
-                sel = Array.IndexOf(Rules.HP_CHOICES, opts.hp);
-                return;
-            }
-            if (code.Length > 5) code = code.Substring(code.Length - 5);
             int d = Way(k);
             if (d >= 0)
             {
@@ -182,10 +172,9 @@ namespace Arrowythm
                 if (LABEL.TryGetValue(b.id, out var label)) Text(s, label, b.x, b.y + b.size / 2 + (i < 3 ? 9 : 7), i == sel ? AMBER : CREAM, 1, 'c');
             }
             Text(s, playerName, playerName.Length > 13 ? 4 : 42, 146, AMBER, 1, playerName.Length > 13 ? 'l' : 'c');
-            int lv = Rules.FlameOf(xp);
             Panel(s, 402, 6, 72, 30, TEAL);
-            Text(s, "LEVEL " + lv, 438, 13, AMBER, 1, 'c');
-            XpBar(s, 411, 25, 54);
+            Text(s, "GAME " + Total() + "%", 438, 13, AMBER, 1, 'c');
+            Bar(s, 411, 25, 54, 4, Total() / 100.0, TEAL);
             var on = HOME[sel];
             if (net.Now.state == "up") Text(s, net.Now.online + " PLAYING NOW", 470, 48, TEAL, 1, 'r');
             string word = on.id == "mode" ? "MODE: " + ModeName + ".  " + ModeInfo : on.id == "profile" ? "PROFILE: " + playerName : on.word;
@@ -403,9 +392,8 @@ namespace Arrowythm
             Art.Icon(s, 66, 84, 3, t);
             Text(s, playerName, 116, 42, AMBER, 2);
             foreach (var (i, ln) in Each(Wrap(status == "" ? "NO STATUS YET." : status, 52))) Text(s, ln, 116, 62 + i * 11, status == "" ? DIM : CREAM);
-            int lv = Rules.FlameOf(xp);
-            Text(s, "FLAME LV " + lv, 116, 88, TEAL);
-            XpBar(s, 190, 90, 120);
+            Text(s, cleared.Count + "/" + Rules.MAX_LEVEL + " MAPS", 116, 88, TEAL);
+            Bar(s, 190, 90, 120, 4, Total() / 100.0, TEAL);
             Text(s, net.Now.SignedIn ? "SIGNED IN AS " + net.Now.user + (net.Now.me != null && net.Now.me.Yes("verified") ? ", VERIFIED CREATOR" : "") : "NOT SIGNED IN.", 116, 104, net.Now.SignedIn ? TEAL : DIM);
             Panel(s, 20, 126, 276, 122);
             int blocks = Stat("blocks"), done = cleared.Count;
