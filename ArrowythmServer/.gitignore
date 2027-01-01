@@ -1,0 +1,10 @@
+__pycache__/
+ArrowythmServerData/
+my-server/
+accounts/
+backups/
+settings.json*
+owner-setup-code.txt*
+panel-key.txt*
+server-key.*
+*-log.txt*

@@ -1,7 +1,39 @@
+# Unity makes these again by itself
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+MemoryCaptures/
+*_DoNotShip/
+*.app/
+*.csproj
+*.sln
+*.slnx
+*.apk
+*.unitypackage
+.plastic/
+ignore.conf
+
+# private: accounts, keys, saves and backups never belong here
+ArrowythmServerData/
+my-server/
+Backups/
+save.json*
+*.pem
+*.key
+*.private
+
+# personal music files stay on your own computer
+*.mp3
+
 __pycache__/
 .venv/
 .idea/
+.vs/
+.vscode/
 .DS_Store
-save.json
-# personal music files stay on your own computer
-*.mp3
+
+!ArrowythmServer/tests/audio/*.mp3
