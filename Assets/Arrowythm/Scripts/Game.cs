@@ -874,32 +874,37 @@ namespace Arrowythm
             }
         }
 
-        /// <summary>Fifteen seconds of arrows, picking the song up exactly where it paused.</summary>
+        /// <summary>The part of the level's fixed chart that belongs to a turn. When the song ends and the boss still stands,
+        /// it goes on from the part that starts nearest the middle of the song, as often as it takes.</summary>
+        Charts.Part PartOf(int turn)
+        {
+            var parts = Charts.Of(level, snd.songKey, duet);
+            int n = parts.Count, middle = parts.IndexOf(parts.OrderBy(p => Abs(p.start - (end + 1) / 2)).First());
+            return parts[turn <= n ? turn - 1 : middle + (turn - 1 - n) % (n - middle)];
+        }
+
+        /// <summary>The next part of the chart, picking the song up exactly where it paused.</summary>
         void StartTurn()
         {
             if (two && !goodbye && foes.Count(f => f.Alive) == 1) LastOne();
             mouseX = mouseY = 0;
             phase = "guard"; turn++;
-            var song = snd.song;
-            double now = snd.held != null ? Now() : 0;
-            if (turn == 1 || now + Rules.TURN + 1 > end)                   // the first turn, or the song has run out
+            var part = PartOf(turn);
+            if (turn == 1 || part.start < turnEnd)       // the song begins, or jumps back to its middle
             {
                 snd.StopMusic();
-                snd.Begin(turn == 1 ? 1.2 : 0.6, song.length > 999);
-                now = 0;
+                snd.Begin(turn == 1 ? 1.2 : 0.6, snd.song.length > 999, part.start);
             }
             else snd.Pause(false);
-            turnStart = now;
-            turnEnd = song.offset + Ceiling((now + Rules.TURN - song.offset) / song.Beat - 0.001) * song.Beat;      // always stop on a beat
-            double boost = form > 1 ? Rules.BOSSES[level][form - 2] : 0;
+            turnStart = part.start; turnEnd = part.end;
             for (int i = 0; i < sides.Count; i++)        // the same arrows for both players, so a duet is fair
             {
                 sides[i].me.act = null;
-                var arrows = Charts.BuildTurn(level, song, now, turnEnd, turn - 1, boost, special, two || lane >= 0);
+                var arrows = Charts.Arrows(goodbye ? part.gift : part.arrows);
                 int own = lane >= 0 ? lane : i;
-                sides[i].Give(two || lane >= 0 ? arrows.Where(a => a.lane == own).ToList() : arrows);
+                sides[i].Give((two || lane >= 0) && !goodbye ? arrows.Where(a => a.lane == own).ToList() : arrows);
             }
-            banner = special == null ? (Charts.StyleFor(level, turn - 1), CREAM) : special == "FAREWELL" ? ((string, Col)?)null : ("SPECIAL: " + special, EMBER);
+            banner = goodbye ? ((string, Col)?)null : part.special ? ("SPECIAL: " + part.name, EMBER) : (part.name, CREAM);
         }
 
         /// <summary>One of two foes is down: back to a single lantern. The other foe keeps its own half of
@@ -1021,9 +1026,8 @@ namespace Arrowythm
                 Speak(new[] { "...OH.", "I REMEMBER THIS PART.", "HERE. TAKE IT. ALL OF IT." });
                 return;
             }
-            int forms = Rules.BOSSES.TryGetValue(level, out var b) ? b.Length : 0;
             double left = foes.Sum(f => f.hp) / (double)(foes.Sum(f => f.max) + fallen);
-            int next = 1 + (forms == 1 ? new[] { 0.5 } : forms == 2 ? new[] { 0.6, 0.25 } : new double[0]).Count(e => left <= e);
+            int next = 1 + (Rules.BOSSES.TryGetValue(level, out var b) ? b.Count(e => left <= e) : 0);
             speaker = Pick(alive);
             string alone = fell.Count > 0 ? Words.PAIRS[Rules.MapOf(level).foe].alone : null;
             if (next > form)
@@ -1037,7 +1041,8 @@ namespace Arrowythm
                 Speak(alone == null ? new[] { talk.line } : new[] { talk.line, alone }, talk.title);
                 return;
             }
-            PickSpecial();
+            var coming = PartOf(turn + 1);
+            special = coming.special ? coming.name : null;      // so that they can warn you
             if (alone != null)
             {
                 snd.Play("dead");
@@ -1045,17 +1050,6 @@ namespace Arrowythm
                 return;
             }
             Speak(ChooseLines());
-        }
-
-        /// <summary>Every third turn or so; bosses do it more.</summary>
-        void PickSpecial()
-        {
-            int every = Rules.BOSSES.ContainsKey(level) ? 2 : 3;
-            if (turn % every != every - 1) return;
-            var pool = Charts.SPECIALS.Where(s => level >= s.from).Select(s => s.name).ToList();
-            var fresh = pool.Where(k => !said.Contains(k)).ToList();
-            special = Pick(fresh.Count > 0 ? fresh : pool);
-            said.Add(special);
         }
 
         /// <summary>One to three lines: a reaction, some teasing, and a warning if one is due.</summary>

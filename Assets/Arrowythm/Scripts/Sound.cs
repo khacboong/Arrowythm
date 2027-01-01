@@ -18,6 +18,7 @@ namespace Arrowythm
         public double? held;                             // the time the song was paused at
         public BeatMap song;
         public string songName = "";
+        public string songKey = "";                      // which of the game's own songs or tunes this is
         public readonly Dictionary<string, string> found = new Dictionary<string, string>();     // song key to file, if it was found
         double t0, last;
         bool loop, begun;
@@ -58,7 +59,7 @@ namespace Arrowythm
 
         protected void UseSong(string key, string tune)
         {
-            song = BeatMapOf(key ?? tune);
+            song = BeatMapOf(songKey = key ?? tune);
             songName = key != null ? Rules.SONGS[key].title : Rules.TUNES[tune];
         }
 

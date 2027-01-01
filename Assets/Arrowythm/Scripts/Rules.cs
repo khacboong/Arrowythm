@@ -17,12 +17,7 @@ namespace Arrowythm
         public const int FINAL = 6;
         public const int SAD = 5;                        // from this map on, foes speak softly
         public const int MAP_SKY = 8;                    // backgrounds above this number are maps: MAP_SKY + n
-        public const double BURST_GAP = 0.1;
         public const double BUILT_IN_LENGTH = 150;       // seconds of the built-in tune per map
-
-        /// <summary>Closest two arrows may land in a normal turn. Special attacks may go down to 0.1,
-        /// but only while every arrow needs the same shield direction.</summary>
-        public static double MinGap(int skill) => skill >= 40 ? 0.2 : 0.3;
 
         // ------------------------------------------------------------- songs
         /// <summary>Words to look for in the file name, and the title.</summary>
@@ -68,7 +63,7 @@ namespace Arrowythm
             {
                 travel = Max(0.35, 2.4 * Pow(0.88, x - 1)),            // seconds in flight
                 rate = Min(9.0, 0.9 + 0.36 * (x - 1)),                 // arrows per second
-                gap = Max(MinGap(n), 0.70 * Pow(0.82, x - 1)),         // usual closest pair
+                gap = Max(n >= 40 ? 0.2 : 0.3, 0.70 * Pow(0.82, x - 1)),         // usual closest pair
                 curveSide = Min(0.5, 0.25 + 0.05 * (x - 2)),           // curved ones ending on a straight side
                 damage = 1,                                            // every miss is one hit
             };
@@ -79,18 +74,16 @@ namespace Arrowythm
         public const int HIT_BACK = 30;                  // this many blocks in a row give one hit back
         public const int HIT = 20;                       // how finely the flame of a player's level is counted
 
-        /// <summary>Bosses change form as they lose HP, and each form is this much harder.</summary>
+        /// <summary>Bosses change form when this share of their HP is left. That changes how they look and talk, never the arrows.</summary>
         public static readonly Dictionary<int, double[]> BOSSES = new Dictionary<int, double[]>
         {
-            [1] = new[] { 0.5 }, [2] = new[] { 0.5 }, [3] = new[] { 0.5 }, [4] = new[] { 0.5 }, [FINAL] = new[] { 0.7, 1.4 },
+            [1] = new[] { 0.5 }, [2] = new[] { 0.5 }, [3] = new[] { 0.5 }, [4] = new[] { 0.5 }, [FINAL] = new[] { 0.6, 0.25 },
         };
 
         // ------------------------------------------------------------- fight
-        public const double TURN = 15;                   // seconds of arrows before you may act
         public const int MIN_HITS = 4;                   // no foe can go down in fewer strikes than this
         public const double SAFE_TIME = 1.0;             // seconds you cannot be hurt after taking a hit
         public const int COMBO_SHOWS = 5;                // a combo appears beside the ring once it passes this
-        public const double PAIR_SLOW = 0.65;            // one player guarding two lanterns gets this share of the arrows
 
         public static readonly Dictionary<int, string> CHEERS = new Dictionary<int, string>
         {

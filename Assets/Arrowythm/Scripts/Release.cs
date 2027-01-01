@@ -4,7 +4,7 @@ namespace Arrowythm.Online
     /// <summary>stage.major.minor, compared number by number, so 0.0.10 is newer than 0.0.9.</summary>
     public static class Release
     {
-        public const string NOW = "0.0.1";               // change this for every update: alpha or beta . major update . minor update
+        public const string NOW = "0.0.2";               // change this for every update: alpha or beta . major update . minor update
         public const string FIRST = "0.0.1";             // levels from before versions existed
         // Everything was numbered 0.0.1 again on 2027-01-01. Games from before that went up to 0.0.12 and used X-Game-Version, which counts as 0.0.1 now.
         public const string HEADER = "X-Arrowythm-Version";
