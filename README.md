@@ -1,6 +1,6 @@
 # Arrowythm
 
-Version 0.0.2
+Version 0.0.3
 
 A rhythm game made in Unity. You are a small flame in a lantern, and arrows fly at you in time with the music. Turn your shield to face them.
 
@@ -15,7 +15,7 @@ A rhythm game made in Unity. You are a small flame in a lantern, and arrows fly 
 
 ## What is in it
 
-- 6 main maps, one for each song, for a single player or 2 players. You have 10 hits on each. Between turns, stop the spark dead centre to do 20 damage. Every arrow is fixed: the charts are in `Assets/Arrowythm/Resources/Arrowythm/Charts`. If the song ends first, it goes on from its middle.
+- 6 main maps, one for each song, for a single player or 2 players. You have 10 hits on each. Between turns, stop the spark dead centre to do 20 damage. Every arrow is fixed: the charts are in `Assets/Arrowythm/Resources/Arrowythm/Charts`. If the song ends first, it starts again with harder arrows, which are fixed too.
 - 9 arrows: White, Yellow, Curved, Green, Blue, Stepper, Slider, Double and U-Turn.
 - A level editor with your own songs, song speed, backgrounds and Dual, where a second lantern joins in.
 - Online levels with likes, comments, ratings, leaderboards and live duels.

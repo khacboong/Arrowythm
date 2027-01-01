@@ -874,13 +874,13 @@ namespace Arrowythm
             }
         }
 
-        /// <summary>The part of the level's fixed chart that belongs to a turn. When the song ends and the boss still stands,
-        /// it goes on from the part that starts nearest the middle of the song, as often as it takes.</summary>
+        /// <summary>The part of the level's fixed chart that belongs to a turn. When the song ends and the boss still stands, it starts again
+        /// with harder arrows. A chart holds the whole song a few times, harder each time; after that the hardest one comes again.</summary>
         Charts.Part PartOf(int turn)
         {
             var parts = Charts.Of(level, snd.songKey, duet);
-            int n = parts.Count, middle = parts.IndexOf(parts.OrderBy(p => Abs(p.start - (end + 1) / 2)).First());
-            return parts[turn <= n ? turn - 1 : middle + (turn - 1 - n) % (n - middle)];
+            int n = parts.Count, once = n / parts.Count(p => p.start == 0);
+            return parts[turn <= n ? turn - 1 : n - once + (turn - 1 - n) % once];
         }
 
         /// <summary>The next part of the chart, picking the song up exactly where it paused.</summary>
@@ -890,10 +890,11 @@ namespace Arrowythm
             mouseX = mouseY = 0;
             phase = "guard"; turn++;
             var part = PartOf(turn);
-            if (turn == 1 || part.start < turnEnd)       // the song begins, or jumps back to its middle
+            bool again = turn > 1 && part.start == 0;
+            if (part.start == 0)                         // the song begins, or has run out
             {
                 snd.StopMusic();
-                snd.Begin(turn == 1 ? 1.2 : 0.6, snd.song.length > 999, part.start);
+                snd.Begin(turn == 1 ? 1.2 : 0.6, snd.song.length > 999);
             }
             else snd.Pause(false);
             turnStart = part.start; turnEnd = part.end;
@@ -904,7 +905,7 @@ namespace Arrowythm
                 int own = lane >= 0 ? lane : i;
                 sides[i].Give((two || lane >= 0) && !goodbye ? arrows.Where(a => a.lane == own).ToList() : arrows);
             }
-            banner = goodbye ? ((string, Col)?)null : part.special ? ("SPECIAL: " + part.name, EMBER) : (part.name, CREAM);
+            banner = goodbye ? ((string, Col)?)null : again ? ("ONCE MORE, AND HARDER!", EMBER) : part.special ? ("SPECIAL: " + part.name, EMBER) : (part.name, CREAM);
         }
 
         /// <summary>One of two foes is down: back to a single lantern. The other foe keeps its own half of
